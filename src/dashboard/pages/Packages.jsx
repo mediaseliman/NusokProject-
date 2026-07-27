@@ -1,302 +1,411 @@
 /** @format */
 
-import { useState } from "react";
-import "./Packages.css";
+import { useState, useEffect } from "react";
+import axios from "axios";
 import {
-  Box,
-  Card,
-  CardContent,
-  Typography,
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Chip,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Grid,
-  MenuItem,
-  Select,
-  FormControl,
-  InputLabel,
-  OutlinedInput,
-  Paper,
+  Box, Card, CardContent, Typography, Button, Table, TableBody, TableCell,
+  TableContainer, TableHead, TableRow, IconButton, Dialog, DialogTitle,
+  DialogContent, DialogActions, TextField, Grid, Chip, CircularProgress,
+  MenuItem, Avatar, LinearProgress
 } from "@mui/material";
 import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Search as SearchIcon,
-  PhotoCamera as PhotoCameraIcon,
-  Image as ImageIcon,
+  Add as AddIcon, Delete as DeleteIcon, Search as SearchIcon,
+  Inventory as PackageIcon, Hotel as HotelIcon, 
+  DirectionsBus as TransportIcon, NightShelter as NightIcon,
+  Image as ImageIcon, Edit as EditIcon
 } from "@mui/icons-material";
-import { Formik, Form, Field } from "formik";
+import { useFormik } from "formik";
 import * as Yup from "yup";
+import Swal from "sweetalert2";
+
+const BASE_URL = "http://umrahbooking.runasp.net";
 
 const Packages = () => {
-  const [packages, setPackages] = useState([
-    {
-      id: 1,
-      name: "اقتصادية",
-      duration: "3 أيام",
-      price: 400,
-      hotelName: "فندق المدينة",
-      transportType: "land",
-      extraServices: ["فطور"],
-      imageUrl: "",
-      description: "باقة أساسية للمسافرين بميزانية محدودة",
-      status: "active",
-    },
-  ]);
-
+  const [packages, setPackages] = useState([]);
+  const [trips, setTrips] = useState([]);
+  const [hotels, setHotels] = useState([]);
+  const [transports, setTransports] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [openDialog, setOpenDialog] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
+  
+  const [editMode, setEditMode] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
 
-  const extraServicesOptions = ["فطور", "مرشد ديني"];
+  const token = localStorage.getItem("token");
+  const headers = { Authorization: `Bearer ${token}` };
 
-  const handleOpenDialog = (item = null) => {
-    setEditingItem(item);
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const [pkgRes, tripRes, hotelRes, transRes] = await Promise.all([
+        axios.get(`${BASE_URL}/api/Dashboard/DashbordPackages/GetPackages`, { headers }),
+        axios.get(`${BASE_URL}/api/Dashboard/DashbordTrips/GetTrips`, { headers }),
+        axios.get(`${BASE_URL}/api/Dashboard/DashbordHotels/GetHotels`, { headers }),
+        axios.get(`${BASE_URL}/api/Dashboard/DashbordTransportServices/GetTransportServices`, { headers })
+      ]);
+      setPackages(Array.isArray(pkgRes.data) ? pkgRes.data : []);
+      setTrips(Array.isArray(tripRes.data) ? tripRes.data : []);
+      setHotels(Array.isArray(hotelRes.data) ? hotelRes.data : []);
+      setTransports(Array.isArray(transRes.data) ? transRes.data : []);
+    } catch (error) {
+      Swal.fire("خطأ", "فشل في مزامنة البيانات", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const getTripOccupancy = (tripId) => {
+    const associatedTrip = trips.find(t => t.id === tripId);
+    if (!associatedTrip) return { percentage: 0, reserved: 0, max: 0, color: "success" };
+
+    const max = associatedTrip.maxCapacity || associatedTrip.maxCount || 50; 
+    const reserved = associatedTrip.reservedSeats || associatedTrip.reservedCount || 0;
+    
+    const percentage = Math.round((reserved / max) * 100);
+
+    let color = "success";
+    if (percentage >= 100) color = "error";
+    else if (percentage >= 75) color = "warning";
+
+    return { percentage: percentage > 100 ? 100 : percentage, reserved, max, color };
+  };
+
+  const validationSchema = Yup.object({
+    name: Yup.string().required("اسم الباقة مطلوب").min(3, 'الاسم قصير جداً'),
+    extraServices: Yup.string().required("يرجى وصف الخدمات الإضافية").matches(
+      /^[\u0600-\u06FF\s]+$/, 
+      'يجب إدخال الوصف باللغة العربية فقط'
+    ),
+    extraServicesPrice: Yup.number().min(0, "السعر لا يمكن أن يكون سالباً").required("سعر الخدمات مطلوب"),
+    imageUrl: Yup.string().url("رابط الصورة غير صحيح").required("الصورة مطلوبة"),
+    tripId: Yup.string().required("يجب اختيار رحلة"),
+    hotelId: Yup.string().required("يجب اختيار فندق"),
+    transportId: Yup.string().required("يجب اختيار خدمة نقل"),
+  });
+
+  const formik = useFormik({
+    initialValues: {
+      name: "", extraServices: "", extraServicesPrice: 0,
+      imageUrl: "", tripId: "", hotelId: "", transportId: ""
+    },
+    validationSchema: validationSchema,
+    onSubmit: async (values, { setSubmitting }) => {
+      try {
+        if (editMode) {
+          const updateData = { ...values, packageId: selectedId };
+          await axios.put(`${BASE_URL}/api/Dashboard/DashbordPackages/UpdatePackage`, updateData, { headers });
+          Swal.fire({ icon: 'success', title: 'تم التعديل', text: 'تم تحديث البيانات بنجاح', timer: 1500, showConfirmButton: false });
+        } else {
+          await axios.post(`${BASE_URL}/api/Dashboard/DashbordPackages/CreatePackage`, values, { headers });
+          Swal.fire({ icon: 'success', title: 'تمت الإضافة', text: 'تم إنشاء الباقة بنجاح', timer: 1500, showConfirmButton: false });
+        }
+        fetchData();
+        handleCloseDialog();
+      } catch (error) {
+        Swal.fire("خطأ", "حدث خطأ أثناء المعالجة، تحقق من البيانات", error);
+      } finally {
+        setSubmitting(false);
+      }
+    }
+  });
+
+  const handleOpenEdit = (pkg) => {
+    setEditMode(true);
+    setSelectedId(pkg.id);
+    formik.setValues({
+      name: pkg.name || "",
+      extraServices: pkg.extraServices || "",
+      extraServicesPrice: pkg.extraServicesPrice || 0,
+      imageUrl: pkg.imageUrl || "",
+      tripId: pkg.tripId || "",
+      hotelId: pkg.hotelId || "",
+      transportId: pkg.transportId || "",
+    });
     setOpenDialog(true);
   };
 
   const handleCloseDialog = () => {
     setOpenDialog(false);
-    setEditingItem(null);
+    setEditMode(false);
+    setSelectedId(null);
+    formik.resetForm();
   };
 
-  const handleSave = (values, actions) => {
-    if (editingItem) {
-      setPackages(
-        packages.map((p) => (p.id === editingItem.id ? { ...p, ...values } : p))
-      );
-    } else {
-      setPackages([...packages, { ...values, id: Date.now() }]);
+  const handleDelete = async (id) => {
+    const result = await Swal.fire({
+      title: "هل أنت متأكد؟",
+      text: "سيتم حذف الباقة نهائياً!",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "نعم، احذف",
+      cancelButtonText: "إلغاء",
+      confirmButtonColor: "#d33"
+    });
+
+    if (result.isConfirmed) {
+      try {
+        await axios.delete(`${BASE_URL}/api/Dashboard/DashbordPackages/DeletePackage/${id}`, { headers });
+        setPackages(packages.filter(p => p.id !== id));
+        Swal.fire("حُذف!", "تم حذف الباقة بنجاح", "success");
+      } catch (error) {
+        Swal.fire("خطأ", "تعذر حذف الباقة حالياً", error);
+      }
     }
-    actions.setSubmitting(false);
-    handleCloseDialog();
-  };
-
-  const handleDelete = (id) => {
-    if (window.confirm("هل أنت متأكد من حذف هذه الباقة؟")) {
-      setPackages(packages.filter((p) => p.id !== id));
-    }
-  };
-
-  // دالة لتحويل ملف الصورة إلى Base64 لعرضه
-  const handleImageChange = (event, setFieldValue) => {
-    const file = event.currentTarget.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setFieldValue("imageUrl", reader.result);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const getStatusChip = (status) => {
-    const config = {
-      active: { color: "#a7f3d0", text: "#0a6b62", label: "نشط" },
-      inactive: { color: "#e8ebf5", text: "#718096", label: "غير نشط" },
-    };
-    const c = config[status] || config.active;
-    return <Chip label={c.label} size="small" sx={{ backgroundColor: c.color, color: c.text }} />;
-  };
-
-  const filteredPackages = packages.filter(
-    (p) => p.name.includes(searchTerm) || p.hotelName.includes(searchTerm)
-  );
-
-  const validationSchema = Yup.object({
-    name: Yup.string().required("مطلوب"),
-    duration: Yup.string().required("مطلوب"),
-    price: Yup.number().min(0).required("مطلوب"),
-    hotelName: Yup.string().required("مطلوب"),
-    transportType: Yup.string().required("مطلوب"),
-    description: Yup.string().required("مطلوب"),
-    status: Yup.string().required("مطلوب"),
-  });
-
-  const initialValues = editingItem || {
-    name: "",
-    duration: "",
-    price: 0,
-    hotelName: "",
-    transportType: "land",
-    extraServices: [],
-    imageUrl: "",
-    description: "",
-    status: "active",
   };
 
   return (
-    <Box className="packages-container" sx={{ p: 3 }}>
-      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Box>
-          <Typography variant="h4" fontWeight="bold">إدارة الباقات</Typography>
-          <Typography variant="body2" color="textSecondary">إدارة شاملة لجميع تفاصيل وعروض السفر</Typography>
+    <Box sx={{ p: { xs: 2, md: 4 }, backgroundColor: 'background.default', minHeight: '100vh', direction: 'rtl' }}>
+      {/* Header */}
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <PackageIcon sx={{ fontSize: 40, color: 'primary.main' }} />
+          <Box>
+            <Typography variant="h4" fontWeight="bold">إدارة الباقات</Typography>
+            <Typography variant="body2" color="text.secondary">عرض وتصميم عروض العمرة بالتفصيل</Typography>
+          </Box>
         </Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => handleOpenDialog()}>
+        <Button 
+          variant="contained" 
+          startIcon={<AddIcon />} 
+          onClick={() => { setEditMode(false); setOpenDialog(true); }} 
+          sx={{ borderRadius: 2, px: 3, py: 1.2, fontWeight: 'bold' }}
+        >
           إضافة باقة جديدة
         </Button>
       </Box>
 
-      <Card>
-        <CardContent>
-          <TextField
-            fullWidth
-            placeholder="ابحث باسم الباقة أو الفندق..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{ startAdornment: <SearchIcon sx={{ mr: 1, color: 'gray' }} /> }}
-            sx={{ mb: 3 }}
-          />
-          <TableContainer component={Paper}>
-            <Table>
-              <TableHead sx={{ backgroundColor: '#f5f5f5' }}>
-                <TableRow>
-                  <TableCell>الصورة</TableCell>
-                  <TableCell>اسم الباقة</TableCell>
-                  <TableCell>الفندق</TableCell>
-                  <TableCell>المدة</TableCell>
-                  <TableCell>السعر</TableCell>
-                  <TableCell>النقل</TableCell>
-                  <TableCell>الخدمات</TableCell>
-                  <TableCell>الوصف</TableCell>
-                  <TableCell>الحالة</TableCell>
-                  <TableCell>الإجراءات</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredPackages.map((pkg) => (
-                  <TableRow key={pkg.id} hover>
-                    <TableCell>
-                      {pkg.imageUrl ? (
-                        <img src={pkg.imageUrl} alt={pkg.name} style={{ width: 50, height: 50, borderRadius: 4, objectFit: 'cover' }} />
-                      ) : (
-                        <ImageIcon color="disabled" />
-                      )}
-                    </TableCell>
-                    <TableCell><strong>{pkg.name}</strong></TableCell>
-                    <TableCell>{pkg.hotelName}</TableCell>
-                    <TableCell>{pkg.duration}</TableCell>
-                    <TableCell sx={{ color: 'primary.main', fontWeight: 'bold' }}>${pkg.price}</TableCell>
-                    <TableCell>{pkg.transportType === 'land' ? 'بري' : 'جوي'}</TableCell>
-                    <TableCell>
-                      {pkg.extraServices?.map((s) => (
-                        <Chip key={s} label={s} size="small" sx={{ m: 0.2, fontSize: '10px' }} />
-                      ))}
-                    </TableCell>
-                    <TableCell sx={{ maxWidth: 150 }}>
-                       <Typography variant="caption" noWrap display="block">{pkg.description}</Typography>
-                    </TableCell>
-                    <TableCell>{getStatusChip(pkg.status)}</TableCell>
-                    <TableCell>
-                      <IconButton color="primary" size="small" onClick={() => handleOpenDialog(pkg)}><EditIcon fontSize="small" /></IconButton>
-                      <IconButton color="error" size="small" onClick={() => handleDelete(pkg.id)}><DeleteIcon fontSize="small" /></IconButton>
-                    </TableCell>
+      {/* Table Card */}
+      <Card sx={{ borderRadius: 4, boxShadow: '0 10px 30px rgba(0,0,0,0.03)', border: 'none', backgroundColor: 'background.paper' }}>
+        <CardContent sx={{ p: 0 }}>
+          <Box sx={{ p: 3 }}>
+            <TextField
+              fullWidth
+              placeholder="البحث باسم الباقة..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              InputProps={{ 
+                startAdornment: <SearchIcon color="action" sx={{ ml: 1, mr: 1 }} />,
+                sx: { borderRadius: 3 }
+              }}
+            />
+          </Box>
+
+          {loading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', p: 8 }}><CircularProgress /></Box>
+          ) : (
+            <TableContainer>
+              <Table>
+                <TableHead sx={{ backgroundColor: 'action.hover' }}>
+                  <TableRow>
+                    <TableCell sx={{ fontWeight: 'bold' }}>الصورة</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }}>اسم الباقة</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }}>الخدمات الإضافية</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }}>الفندق</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }}>نوع النقل</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }}>السعر الكلي</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold' }}>عدد الليالي</TableCell>
+                    <TableCell sx={{ fontWeight: 'bold', width: '180px' }}>امتلاء الرحلة</TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 'bold' }}>الإجراءات</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {packages
+                    .filter(p => p.name?.toLowerCase().includes(searchTerm.toLowerCase()))
+                    .map((pkg) => {
+                      const occupancy = getTripOccupancy(pkg.tripId);
+                      return (
+                        <TableRow key={pkg.id} hover>
+                          <TableCell>
+                            <Avatar src={pkg.imageUrl} variant="rounded" sx={{ width: 60, height: 60, borderRadius: 2, border: '1px solid #eee' }}>
+                              <ImageIcon />
+                            </Avatar>
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 'bold' }}>{pkg.name}</TableCell>
+                          <TableCell sx={{ maxWidth: 200 }}>
+                            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{pkg.extraServices || "لا يوجد"}</Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <HotelIcon fontSize="small" color="primary" />
+                              <Typography variant="body2">{pkg.hotelName || "غير محدد"}</Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              <TransportIcon fontSize="small" sx={{ color: '#ffa726' }} />
+                              <Typography variant="body2">{pkg.transportType || "غير محدد"}</Typography>
+                            </Box>
+                          </TableCell>
+                          <TableCell>
+                            <Typography sx={{ color: 'success.main', fontWeight: 'bold' }}>${pkg.totalPrice}</Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Chip icon={<NightIcon sx={{ fontSize: '14px !important' }} />} label={`${pkg.numberOfNights} ليالي`} size="small" sx={{ fontWeight: 'bold', bgcolor: 'action.selected', color: 'text.primary' }} />
+                          </TableCell>
+                          <TableCell>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <Typography variant="caption" color="text.secondary" fontWeight="600">
+                                  {occupancy.reserved} / {occupancy.max} مقعد
+                                </Typography>
+                                <Typography variant="caption" color={`${occupancy.color}.main`} fontWeight="bold">
+                                  {occupancy.percentage}%
+                                </Typography>
+                              </Box>
+                              <LinearProgress 
+                                variant="determinate" 
+                                value={occupancy.percentage} 
+                                color={occupancy.color} 
+                                sx={{ height: 6, borderRadius: 3, bgcolor: 'action.disabledBackground' }}
+                              />
+                            </Box>
+                          </TableCell>
+                          <TableCell align="center">
+                            <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center' }}>
+                              <IconButton color="primary" onClick={() => handleOpenEdit(pkg)} sx={{ backgroundColor: 'action.hover' }}>
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                              <IconButton color="error" onClick={() => handleDelete(pkg.id)} sx={{ backgroundColor: 'action.hover' }}>
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </Box>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </CardContent>
       </Card>
 
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth>
-        <DialogTitle>{editingItem ? "تعديل الباقة" : "إضافة باقة جديدة"}</DialogTitle>
-        <Formik initialValues={initialValues} validationSchema={validationSchema} onSubmit={handleSave}>
-          {({ errors, touched, isSubmitting, values, setFieldValue }) => (
-            <Form>
-              <DialogContent dividers>
-                <Grid container spacing={3}>
-                  {/* رفع الصورة */}
-                  <Grid item xs={12} sx={{ textAlign: 'center' }}>
-                    <Box sx={{ mb: 2 }}>
-                      {values.imageUrl ? (
-                         <img src={values.imageUrl} alt="preview" style={{ width: 120, height: 120, borderRadius: 8, objectFit: 'cover', border: '1px solid #ddd' }} />
-                      ) : (
-                        <Box sx={{ width: 120, height: 120, borderRadius: 8, bgcolor: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
-                          <ImageIcon sx={{ fontSize: 50, color: '#ccc' }} />
-                        </Box>
-                      )}
-                    </Box>
-                    <Button variant="outlined" component="label" startIcon={<PhotoCameraIcon />}>
-                      تحميل صورة الباقة
-                      <input type="file" hidden accept="image/*" onChange={(e) => handleImageChange(e, setFieldValue)} />
-                    </Button>
-                  </Grid>
-
-                  <Grid item xs={12} sm={6}>
-                    <Field name="name" as={TextField} fullWidth label="اسم الباقة" error={touched.name && !!errors.name} helperText={touched.name && errors.name} />
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="hotelName" as={TextField} fullWidth label="اسم الفندق" error={touched.hotelName && !!errors.hotelName} helperText={touched.hotelName && errors.hotelName} />
-                  </Grid>
-                  <Grid item xs={12} sm={4}>
-                    <Field name="duration" as={TextField} fullWidth label="المدة" placeholder="مثلاً: 5 أيام" error={touched.duration && !!errors.duration} helperText={touched.duration && errors.duration} />
-                  </Grid>
-                  <Grid item xs={12} sm={4}>
-                    <Field name="price" type="number" as={TextField} fullWidth label="السعر ($)" error={touched.price && !!errors.price} helperText={touched.price && errors.price} />
-                  </Grid>
-                  <Grid item xs={12} sm={4}>
-                    <FormControl fullWidth>
-                      <InputLabel>نوع النقل</InputLabel>
-                      <Field name="transportType" as={Select} label="نوع النقل">
-                        <MenuItem value="land">بري</MenuItem>
-                        <MenuItem value="air">جوي</MenuItem>
-                      </Field>
-                    </FormControl>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <FormControl fullWidth>
-                      <InputLabel>الخدمات الإضافية</InputLabel>
-                      <Select
-                        multiple
-                        value={values.extraServices}
-                        onChange={(e) => setFieldValue("extraServices", e.target.value)}
-                        input={<OutlinedInput label="الخدمات الإضافية" />}
-                        renderValue={(selected) => (
-                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                            {selected.map((value) => <Chip key={value} label={value} size="small" />)}
-                          </Box>
-                        )}
-                      >
-                        {extraServicesOptions.map((option) => (
-                          <MenuItem key={option} value={option}>{option}</MenuItem>
-                        ))}
-                      </Select>
-                    </FormControl>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <FormControl fullWidth>
-                      <InputLabel>الحالة</InputLabel>
-                      <Field name="status" as={Select} label="الحالة">
-                        <MenuItem value="active">نشط</MenuItem>
-                        <MenuItem value="inactive">غير نشط</MenuItem>
-                      </Field>
-                    </FormControl>
-                  </Grid>
-                  <Grid item xs={12}>
-                    <Field name="description" multiline rows={3} as={TextField} fullWidth label="وصف الباقة" error={touched.description && !!errors.description} helperText={touched.description && errors.description} />
-                  </Grid>
-                </Grid>
-              </DialogContent>
-              <DialogActions sx={{ p: 2 }}>
-                <Button onClick={handleCloseDialog} color="inherit">إلغاء</Button>
-                <Button type="submit" variant="contained" disabled={isSubmitting}>حفظ البيانات</Button>
-              </DialogActions>
-            </Form>
-          )}
-        </Formik>
+      {/* Dialog Form */}
+      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth PaperProps={{ sx: { borderRadius: 4, backgroundImage: 'none' } }}>
+        <form onSubmit={formik.handleSubmit}>
+          <DialogTitle sx={{ fontWeight: 'bold', px: 4, pt: 3 }}>
+            {editMode ? "تعديل الباقة" : "إضافة باقة جديدة"}
+          </DialogTitle>
+          <DialogContent dividers sx={{ px: 4, py: 3 }}>
+            <Grid container spacing={3}>
+              <Grid item xs={12} md={6}>
+                <TextField 
+                  fullWidth 
+                  name="name" 
+                  label="اسم الباقة" 
+                  value={formik.values.name}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.name && !!formik.errors.name} 
+                  helperText={formik.touched.name && formik.errors.name} 
+                />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField 
+                  fullWidth 
+                  name="imageUrl" 
+                  label="رابط الصورة" 
+                  value={formik.values.imageUrl}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.imageUrl && !!formik.errors.imageUrl} 
+                  helperText={formik.touched.imageUrl && formik.errors.imageUrl} 
+                />
+              </Grid>
+              <Grid item xs={12} md={8}>
+                <TextField 
+                  fullWidth 
+                  name="extraServices" 
+                  label="الخدمات الإضافية" 
+                  value={formik.values.extraServices}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.extraServices && !!formik.errors.extraServices} 
+                  helperText={formik.touched.extraServices && formik.errors.extraServices} 
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField 
+                  fullWidth 
+                  type="number" 
+                  name="extraServicesPrice" 
+                  label="سعر الخدمات ($)" 
+                  value={formik.values.extraServicesPrice}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.extraServicesPrice && !!formik.errors.extraServicesPrice} 
+                  helperText={formik.touched.extraServicesPrice && formik.errors.extraServicesPrice} 
+                />
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField 
+                  select 
+                  fullWidth 
+                  name="tripId" 
+                  label="الرحلة" 
+                  value={formik.values.tripId}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.tripId && !!formik.errors.tripId} 
+                  helperText={formik.touched.tripId && formik.errors.tripId}
+                >
+                  {trips.map(t => <MenuItem key={t.id} value={t.id}>{t.title || t.destination || "رحلة غير مسمية"}</MenuItem>)}
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField 
+                  select 
+                  fullWidth 
+                  name="hotelId" 
+                  label="الفندق" 
+                  value={formik.values.hotelId}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.hotelId && !!formik.errors.hotelId} 
+                  helperText={formik.touched.hotelId && formik.errors.hotelId}
+                >
+                  {hotels.map(h => <MenuItem key={h.id} value={h.id}>{h.name}</MenuItem>)}
+                </TextField>
+              </Grid>
+              <Grid item xs={12} md={4}>
+                <TextField 
+                  select 
+                  fullWidth 
+                  name="transportId" 
+                  label="النقل" 
+                  value={formik.values.transportId}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  error={formik.touched.transportId && !!formik.errors.transportId} 
+                  helperText={formik.touched.transportId && formik.errors.transportId}
+                >
+                  {transports.map(tr => {
+                    const departure = tr.departureCity || tr.from || "";
+                    const arrival = tr.arrivalCity || tr.to || "";
+                    const details = departure && arrival ? `(من ${departure} إلى ${arrival})` : "";
+                    
+                    return (
+                      <MenuItem key={tr.id} value={tr.id}>
+                        {`${tr.type} ${details}`}
+                      </MenuItem>
+                    );
+                  })}
+                </TextField>
+              </Grid>
+            </Grid>
+          </DialogContent>
+          <DialogActions sx={{ p: 4 }}>
+            <Button onClick={handleCloseDialog} color="inherit">إلغاء</Button>
+            <Button type="submit" variant="contained" disabled={formik.isSubmitting}>
+              {formik.isSubmitting ? <CircularProgress size={24} /> : (editMode ? "حفظ التغييرات" : "تأكيد الإضافة")}
+            </Button>
+          </DialogActions>
+        </form>
       </Dialog>
     </Box>
   );

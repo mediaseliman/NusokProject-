@@ -1,299 +1,282 @@
-/* DashboardLayout Styles */
+/* @format */
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800&display=swap');
 
-/* Main Wrapper */
+/* Main General Setup */
+body {
+  font-family: 'Cairo', sans-serif !important;
+}
+
 .dashboard-wrapper {
   display: flex;
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: #f8fafc; /* خلفية ناعمة جداً ومريحة للعين */
+  direction: rtl;
 }
 
-/* AppBar Styles */
+/* AppBar Luxury Styles */
 .appbar {
-  background-color: white !important;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05) !important;
-  height: 70px;
+  background: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 1px 0px 0px #e2e8f0 !important; /* خط خفيف سفلي بدلاً من الظلال الضخمة */
+  height: 75px;
+  justify-content: center;
+}
+
+.appbar-toolbar {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 24px !important;
 }
 
 .appbar-title {
-  flex-grow: 1;
-  color: #1a1a2e !important;
+  color: #0f172a !important; /* كحلي داكن ملكي */
   font-weight: 700 !important;
-  font-size: 1.25rem !important;
-  margin-right: 16px !important;
+  font-size: 1.15rem !important;
 }
 
-.appbar-user-menu {
+.appbar-actions {
   display: flex;
   align-items: center;
+  gap: 12px;
+}
+
+.notification-btn {
+  background: #f1f5f9 !important;
+  border-radius: 12px !important;
+  padding: 10px !important;
+  transition: all 0.2s ease-in-out !important;
+}
+
+.notification-btn:hover {
+  background: #e2e8f0 !important;
+  transform: translateY(-2px);
 }
 
 .user-avatar-btn {
-  padding: 8px !important;
-  transition: transform 0.2s ease !important;
+  padding: 4px 12px !important;
+  border-radius: 14px !important;
+  gap: 12px;
+  transition: background-color 0.2s !important;
 }
 
 .user-avatar-btn:hover {
-  transform: scale(1.05);
+  background-color: #f1f5f9 !important;
 }
 
 .user-avatar {
-  width: 42px !important;
-  height: 42px !important;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+  width: 40px !important;
+  height: 40px !important;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%) !important;
   font-weight: 700 !important;
-  font-size: 1.1rem !important;
+  border: 2px solid #bda16a; /* إطار ذهبي ناعم حول الأدمن */
 }
 
-/* User Menu */
+.user-hidden-info {
+  text-align: right;
+}
+
+.user-nav-name {
+  font-size: 0.88rem !important;
+  font-weight: 700 !important;
+  color: #0f172a;
+}
+
+.user-nav-role {
+  font-size: 0.75rem !important;
+  color: #64748b;
+  display: block;
+}
+
+/* User Menu Dropdown */
 .user-menu-paper {
   border-radius: 16px !important;
-  min-width: 200px !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12) !important;
-  margin-top: 8px !important;
-  overflow: hidden !important;
+  min-width: 220px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  border: 1px solid #f1f5f9 !important;
+  margin-top: 10px !important;
 }
 
 .user-menu-header {
-  padding: 16px 20px 12px !important;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
+  padding: 16px 20px !important;
+  background: #f8fafc;
 }
 
 .user-menu-name {
   font-weight: 700 !important;
-  color: #1a1a2e !important;
-  display: block !important;
+  color: #0f172a !important;
 }
 
 .user-menu-email {
-  color: #6b7280 !important;
-  display: block !important;
-  margin-top: 4px !important;
+  color: #64748b !important;
 }
 
 .user-menu-item {
   padding: 12px 20px !important;
-  transition: background-color 0.2s ease !important;
-}
-
-.user-menu-item:hover {
-  background-color: #f5f7fa !important;
+  font-size: 0.9rem !important;
+  font-weight: 600 !important;
+  color: #334155 !important;
 }
 
 .user-menu-logout {
   padding: 12px 20px !important;
   color: #ef4444 !important;
+  font-weight: 600 !important;
 }
 
-.user-menu-logout:hover {
-  background-color: #fef2f2 !important;
-}
-
-/* Menu Toggle Button */
-.menu-toggle-btn {
-  color: #1a1a2e !important;
-  margin-right: 8px !important;
-  padding: 10px !important;
-  border-radius: 12px !important;
-  transition: background-color 0.2s ease !important;
-}
-
-.menu-toggle-btn:hover {
-  background-color: #f5f7fa !important;
-}
-
-/* Sidebar Drawer */
-.sidebar-drawer {
-  display: block !important;
-}
-
+/* Sidebar Elite Design */
 .sidebar-drawer-paper {
-  width: 280px !important;
-  box-sizing: border-box !important;
-  border-right: none !important;
-  background: linear-gradient(180deg, #667eea 0%, #764ba2 100%) !important;
-  height: 100% !important;
-  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15) !important;
+  width: 290px !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: #0f172a !important; /* لون الخلفية الكحلي الفاخر (Slate Dark) */
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.25) !important;
 }
 
-/* Sidebar Container */
 .sidebar-container {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  height: 100%;
-  background: transparent;
 }
 
-/* Sidebar Header */
 .sidebar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 24px 20px;
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.sidebar-logo {
+.sidebar-logo-wrapper {
   display: flex;
   align-items: center;
+  gap: 12px;
+}
+
+.sidebar-logo-icon {
+  font-size: 1.5rem;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .sidebar-logo-text {
-  color: white !important;
+  color: #ffffff !important;
   font-weight: 800 !important;
-  letter-spacing: 1px !important;
-  font-size: 1.75rem !important;
+  font-size: 1.5rem !important;
+  letter-spacing: 0.5px;
 }
 
 .sidebar-close-btn {
-  color: white !important;
-  background: rgba(255, 255, 255, 0.15) !important;
-  padding: 8px !important;
+  color: #94a3b8 !important;
+  background: rgba(255, 255, 255, 0.03) !important;
   border-radius: 10px !important;
   transition: all 0.2s ease !important;
 }
 
 .sidebar-close-btn:hover {
-  background: rgba(255, 255, 255, 0.25) !important;
+  color: white !important;
+  background: rgba(255, 255, 255, 0.1) !important;
   transform: rotate(90deg);
 }
 
-/* Sidebar Menu */
+/* Menu Items Style & Micro-interactions */
 .sidebar-menu {
-  padding: 16px 12px !important;
-  flex: 1;
+  padding: 20px 14px !important;
+  max-height: calc(100vh - 160px);
   overflow-y: auto;
 }
 
-.sidebar-menu::-webkit-scrollbar {
-  width: 6px;
-}
-
-.sidebar-menu::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.sidebar-menu::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.3);
-  border-radius: 3px;
-}
-
-.sidebar-list-item {
-  margin-bottom: 8px !important;
-}
-
 .sidebar-menu-item {
-  border-radius: 14px !important;
-  padding: 14px 16px !important;
-  transition: all 0.3s ease !important;
-  margin-bottom: 6px !important;
-  position: relative !important;
+  border-radius: 12px !important;
+  padding: 12px 16px !important;
+  margin-bottom: 4px !important;
+  transition: all 0.2s ease-in-out !important;
 }
 
+/* Hover State */
 .sidebar-menu-item:hover {
-  background: rgba(255, 255, 255, 0.15) !important;
-  transform: translateX(4px);
+  background: rgba(255, 255, 255, 0.04) !important;
+  transform: translateX(-4px); /* التحريك لليسار لأن الاتجاه عربي */
 }
 
+/* Active State */
 .sidebar-menu-item.active {
-  background: rgba(255, 255, 255, 0.25) !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  background: linear-gradient(90deg, rgba(189, 161, 106, 0.15) 0%, rgba(189, 161, 106, 0.03) 100%) !important;
+  border-right: 3px solid #bda16a !important; /* لمسة ذهبية فاخرة للزر النشط */
 }
 
 .sidebar-icon {
-  min-width: 44px !important;
-  color: white !important;
-  opacity: 0.9 !important;
-  transition: all 0.3s ease !important;
+  min-width: 38px !important;
+  color: #94a3b8 !important;
+  transition: color 0.2s, transform 0.2s !important;
 }
 
-.sidebar-menu-item:hover .sidebar-icon {
-  opacity: 1 !important;
-  transform: scale(1.1);
-}
-
+.sidebar-menu-item:hover .sidebar-icon,
 .sidebar-menu-item.active .sidebar-icon {
-  opacity: 1 !important;
+  color: #bda16a !important; /* تحول الأيقونات للون الذهبي */
+  transform: scale(1.05);
 }
 
 .sidebar-menu-text {
-  color: white !important;
+  color: #94a3b8 !important;
   font-weight: 600 !important;
-  font-size: 0.95rem !important;
-  opacity: 0.95 !important;
+  font-size: 0.92rem !important;
+  transition: color 0.2s !important;
 }
 
-.sidebar-active-indicator {
-  color: white !important;
-  opacity: 0.8 !important;
+.sidebar-menu-item:hover .sidebar-menu-text,
+.sidebar-menu-item.active .sidebar-menu-text {
+  color: #ffffff !important;
+}
+
+/* Active Dot Indicator via LayoutId */
+.active-dot {
+  width: 6px;
+  height: 6px;
+  background-color: #bda16a;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #bda16a;
 }
 
 /* Sidebar Footer */
 .sidebar-footer {
-  padding: 20px;
-  background: rgba(0, 0, 0, 0.15);
-  backdrop-filter: blur(10px);
-}
-
-.sidebar-footer-content {
+  margin-top: auto;
+  padding: 16px;
   text-align: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: #0b111e;
 }
 
-.sidebar-footer-text {
-  color: rgba(255, 255, 255, 0.8) !important;
-  display: block !important;
-  font-weight: 500 !important;
+.sidebar-footer-version {
+  color: #475569 !important;
+  font-weight: 600;
+  letter-spacing: 0.5px;
 }
 
-.sidebar-footer-subtext {
-  color: rgba(255, 255, 255, 0.6) !important;
-  display: block !important;
-  margin-top: 4px !important;
-}
-
-/* Sidebar Backdrop */
-.sidebar-backdrop {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 1100;
-  animation: fadeIn 0.3s ease;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* Main Content */
+/* Main Content Area Adjustments */
 .main-content {
   flex: 1;
   min-height: 100vh;
-  padding-top: 70px;
+  padding: 100px 32px 32px 32px; /* مساحة علوية وجانبية مريحة للعناصر داخل الصفحات */
   width: 100%;
-  transition: all 0.3s ease;
+  box-sizing: border-box;
 }
 
-/* Responsive Adjustments */
-@media (max-width: 600px) {
-  .appbar-title {
-    font-size: 1.1rem !important;
+/* Scrollbar refinement */
+.sidebar-menu::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-menu::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+}
+
+/* Responsive fixes */
+@media (max-width: 768px) {
+  .main-content {
+    padding: 95px 16px 16px 16px;
   }
-  
-  .user-avatar {
-    width: 38px !important;
-    height: 38px !important;
-  }
-  
-  .sidebar-drawer-paper {
-    width: 100% !important;
-    max-width: 320px !important;
+  .user-hidden-info {
+    display: none;
   }
 }

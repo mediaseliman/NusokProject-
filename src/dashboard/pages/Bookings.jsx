@@ -1,267 +1,451 @@
 /** @format */
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import axios from "axios";
 import "./Bookings.css";
 import {
-  Box,
-  Card,
-  CardContent,
-  Typography,
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Chip,
-  IconButton,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  Grid,
+  Box, Card, CardContent, Typography, Table, TableBody,
+  TableCell, TableContainer, TableHead, TableRow,
+  Chip, IconButton, TextField, CircularProgress, Tooltip, Button, Stack
 } from "@mui/material";
-import { Add as AddIcon, Edit as EditIcon, Delete as DeleteIcon, Search as SearchIcon } from "@mui/icons-material";
-import { Formik, Form, Field } from "formik";
-import * as Yup from "yup";
+import {
+  Search as SearchIcon,
+  CheckCircle as ConfirmIcon,
+  Cancel as CancelIcon,
+  DoneAll as CompleteIcon,
+  Payments as PaidIcon,
+  Download as DownloadIcon,
+  ListAlt as AllIcon
+} from "@mui/icons-material";
+import Swal from "sweetalert2";
+import * as XLSX from "xlsx"; 
 
 const Bookings = () => {
-  const [bookings, setBookings] = useState([
-    { id: 1, customer: "أحمد حسن", email: "ahmed@email.com", hotel: "فندق جراند", package: "فاخرة", checkIn: "2024-04-01", checkOut: "2024-04-05", guests: 2, status: "confirmed", amount: 1500 },
-    { id: 2, customer: "فاطمة علي", email: "fatima@email.com", hotel: "منتجع البحر", package: "قياسية", checkIn: "2024-04-10", checkOut: "2024-04-15", guests: 4, status: "pending", amount: 800 },
-    { id: 3, customer: "محمد عمر", email: "mohammed@email.com", hotel: "نزل الجبل", package: "ممتازة", checkIn: "2024-03-15", checkOut: "2024-03-22", guests: 3, status: "completed", amount: 2200 },
-    { id: 4, customer: "سارة إبراهيم", email: "sarah@email.com", hotel: "فندق جراند", package: "اقتصادية", checkIn: "2024-04-20", checkOut: "2024-04-22", guests: 1, status: "canceled", amount: 400 },
-    { id: 5, customer: "خالد يوسف", email: "khaled@email.com", hotel: "نزل المدينة", package: "قياسية", checkIn: "2024-04-05", checkOut: "2024-04-08", guests: 2, status: "confirmed", amount: 950 },
-  ]);
-
-  const [openDialog, setOpenDialog] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
+  const [bookings, setBookings] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  // حالة برمجية لمتابعة التصفية السريعة النشطة حالياً (الافتراضي: الكل)
+  const [activeFilter, setActiveFilter] = useState("All");
 
-  const handleOpenDialog = (item = null) => {
-    setEditingItem(item);
-    setOpenDialog(true);
-  };
-
-  const handleCloseDialog = () => {
-    setOpenDialog(false);
-    setEditingItem(null);
-  };
-
-  const handleSave = (values, actions) => {
-    if (editingItem) {
-      setBookings(bookings.map(b => b.id === editingItem.id ? { ...b, ...values } : b));
-    } else {
-      setBookings([...bookings, { ...values, id: Date.now() }]);
+  const fetchBookings = async () => {
+    try {
+      setLoading(true);
+      const token = localStorage.getItem("token");
+      const response = await axios.get(
+        "http://umrahbooking.runasp.net/api/Dashboard/DashbordBookings/GetBookings",
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setBookings(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      console.error("خطأ أثناء الجلب:", error);
+      setBookings([]);
+    } finally {
+      setLoading(false);
     }
-    actions.setSubmitting(false);
-    handleCloseDialog();
   };
 
-  const handleDelete = (id) => {
-    if (window.confirm("هل أنت متأكد من حذف هذا الحجز؟")) {
-      setBookings(bookings.filter(b => b.id !== id));
+  useEffect(() => {
+    fetchBookings();
+  }, []);
+
+  const handleAction = async (id, actionType) => {
+    const token = localStorage.getItem("token");
+    const booking = bookings.find(b => b.id === id);
+    
+    if (!booking) {
+      return Swal.fire("خطأ", "لم يتم العثور على بيانات الحجز.", "error");
+    }
+
+    if (actionType === 'confirm' && booking.status !== 'Pending') {
+      return Swal.fire("إجراء غير ممكن", "يمكن فقط تأكيد الحجوزات التي في حالة 'قيد الانتظار'.", "info");
+    }
+
+    if (actionType === 'cancel') {
+      if (booking.status === 'Completed') {
+        return Swal.fire("إجراء غير ممكن", "لا يمكن إلغاء حجز قد اكتمل بالفعل.", "warning");
+      }
+      if (booking.paymentStatus === 'Paid') {
+        return Swal.fire("فشل الإلغاء", "لا يمكن إلغاء حجز مدفوع. يجب استرداد المبلغ أولاً أو مراجعة الإدارة.", "error");
+      }
+    }
+
+    if (actionType === 'markPaid') {
+      if (booking.status === 'Pending') {
+        return Swal.fire("تنبيه", "يجب تأكيد الحجز أولاً قبل تحويله إلى حالة 'مدفوع'.", "warning");
+      }
+      if (booking.status === 'Cancelled') {
+        return Swal.fire("فشل الدفع", "لا يمكن الدفع لحجز ملغى.", "error");
+      }
+      if (booking.paymentStatus === 'Paid') {
+        return Swal.fire("تنبيه", "هذا الحجز مدفوع بالفعل.", "info");
+      }
+    }
+
+    const endpoints = {
+      confirm: `http://umrahbooking.runasp.net/api/Dashboard/DashbordBookings/ConfirmBooking/${id}/confirm`,
+      cancel: `http://umrahbooking.runasp.net/api/Dashboard/DashbordBookings/CancelBooking/${id}/Cancel`,
+      markPaid: `http://umrahbooking.runasp.net/api/Dashboard/DashbordBookings/PaidBookings/${id}/MarkAsPaid`,
+      complete: `http://umrahbooking.runasp.net/api/Dashboard/DashbordBookings/CompleteBooking/${id}/complete`,
+    };
+
+    const labels = {
+      confirm: "تأكيد الحجز",
+      cancel: "إلغاء الحجز",
+      markPaid: "تحويل حالة الدفع لمدفوع",
+      complete: "إكمال الحجز",
+    };
+
+    const result = await Swal.fire({
+      title: `هل أنت متأكد؟`,
+      text: `سيتم ${labels[actionType]} الآن.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "نعم، استمر",
+      cancelButtonText: "تراجع",
+      confirmButtonColor: actionType === 'cancel' ? '#d33' : '#3085d6'
+    });
+
+    if (result.isConfirmed) {
+      try {
+        await axios.put(endpoints[actionType], {}, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        Swal.fire("تم بنجاح", `تمت عملية ${labels[actionType]} بنجاح`, "success");
+        fetchBookings();
+      } catch (error) {
+        const errorDetail = error.response?.data?.message || "فشلت العملية، تأكد من حالة الحجز أو الصلاحيات.";
+        Swal.fire("فشل الإجراء", errorDetail, "error");
+      }
     }
   };
 
   const getStatusChip = (status) => {
     const config = {
-      confirmed: { color: "#a7f3d0", text: "#0a6b62", label: "مؤكد" },
-      canceled: { color: "#fed7e2", text: "#c4183c", label: "ملغى" },
-      completed: { color: "#bee3f8", text: "#0088cc", label: "مكتمل" },
-      pending: { color: "#fff3cd", text: "#856404", label: "قيد الانتظار" },
+      Pending: { color: "#fff3cd", text: "#856404", label: "قيد الانتظار" },
+      Confirmed: { color: "#d1e7dd", text: "#0f5132", label: "مؤكد" },
+      Cancelled: { color: "#f8d7da", text: "#842029", label: "ملغى" },
+      Completed: { color: "#cfe2ff", text: "#084298", label: "مكتمل" },
     };
-    const c = config[status] || config.pending;
-    const chipClass = `bookings-status-chip bookings-status-${status}`;
-    return <Chip label={c.label} size="small" className={chipClass} />;
+    const c = config[status] || config.Pending;
+    return <Chip label={c.label} size="small" sx={{ backgroundColor: c.color, color: c.text }} />;
   };
 
-  const filteredBookings = bookings.filter(b =>
-    b.customer.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    b.hotel.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    b.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const getCountByStatus = (status) => {
+    if (status === "All") return bookings.length;
+    return bookings.filter(b => b.status === status).length;
+  };
 
-  const validationSchema = Yup.object({
-    customer: Yup.string().required("مطلوب"),
-    email: Yup.string().email("بريد إلكتروني غير صالح").required("مطلوب"),
-    hotel: Yup.string().required("مطلوب"),
-    package: Yup.string().required("مطلوب"),
-    checkIn: Yup.date().required("مطلوب"),
-    checkOut: Yup.date().min(Yup.ref("checkIn"), "تسجيل المغادرة يجب أن يكون بعد تسجيل الوصول").required("مطلوب"),
-    guests: Yup.number().min(1).required("مطلوب"),
-    status: Yup.string().required("مطلوب"),
-    amount: Yup.number().required("مطلوب"),
+  // الفلترة الذكية المزدوجة (تجمع بين البحث المكتوب والكبسة السريعة المختارة)
+  // تم توسيع البحث ليشمل رقم الهاتف، الجنسية، اسم الدولة، ورقم الجواز
+  const filteredBookings = bookings.filter(b => {
+    const fullName = `${b.user?.firstName || ''} ${b.user?.lastName || ''}`.toLowerCase();
+    const type = (b.bookingType || '').toLowerCase();
+    const nationality = (b.user?.nationality || '').toLowerCase();
+    const phone = (b.user?.phone || '').toLowerCase();
+    const passport = (b.user?.passportNumber || '').toLowerCase();
+    const search = searchTerm.toLowerCase();
+    
+    const matchesSearch = 
+      fullName.includes(search) || 
+      type.includes(search) || 
+      nationality.includes(search) ||
+      phone.includes(search) ||
+      passport.includes(search);
+
+    const matchesFilter = activeFilter === "All" || b.status === activeFilter;
+
+    return matchesSearch && matchesFilter;
   });
 
-  const initialValues = editingItem || {
-    customer: "",
-    email: "",
-    hotel: "",
-    package: "",
-    checkIn: "",
-    checkOut: "",
-    guests: 1,
-    status: "pending",
-    amount: 0,
+  const handleExportExcel = () => {
+    if (filteredBookings.length === 0) {
+      return Swal.fire("تنبيه", "لا توجد بيانات متاحة للتصدير حالياً.", "info");
+    }
+
+    const dataToExcel = filteredBookings.map((booking) => {
+      const statusLabels = { Pending: "قيد الانتظار", Confirmed: "مؤكد", Cancelled: "ملغى", Completed: "مكتمل" };
+      
+      return {
+        "رقم الحجز": booking.id,
+        "اسم العميل": `${booking.user?.firstName || ""} ${booking.user?.lastName || ""}`,
+        "الجنسية": booking.user?.nationality || "غير محدد",
+        "جواز السفر": booking.user?.passportNumber || "غير محدد",
+        "تاريخ انتهاء الجواز": booking.user?.passportExpiryDate ? new Date(booking.user.passportExpiryDate).toLocaleDateString('ar-EG') : "غير محدد",
+        "الدولة": booking.user?.city?.country?.name || "غير محدد",
+        "المدينة": booking.user?.city?.name || "غير محدد",
+        "رقم الهاتف": booking.user?.phone || "",
+        "نوع الحجز": booking.bookingType === "Package" ? "برنامج (Package)" : booking.bookingType,
+        "تاريخ الحجز": new Date(booking.bookingDate).toLocaleDateString('ar-EG'),
+        "أفراد العائلة": booking.familyMembers || 0,
+        "المبلغ الإجمالي": `${booking.totalAmount.toLocaleString()} دولار`,
+        "حالة الدفع": booking.paymentStatus === "Paid" ? "مدفوع" : "غير مدفوع",
+        "حالة الحجز": statusLabels[booking.status] || booking.status
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExcel);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "الحجوزات الفعالة");
+
+    worksheet["!dir"] = "rtl";
+
+    const today = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(workbook, `تقرير_الحجوزات_${today}.xlsx`);
+    
+    Swal.fire("تم التصدير", "تم توليد ملف Excel وبدء التحميل تلقائياً.", "success");
   };
 
   return (
     <Box className="bookings-container">
-      <Box className="bookings-header">
+      <Box className="bookings-header" sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
         <Box className="bookings-title-group">
           <Typography variant="h4" className="bookings-title">إدارة الحجوزات</Typography>
-          <Typography variant="body2" className="bookings-subtitle">إدارة جميع حجوزات الفنادق</Typography>
+          <Typography variant="body2" className="bookings-subtitle">عرض الحجوزات المباشرة من النظام</Typography>
         </Box>
-        
+
+        {!loading && (
+          <Button
+            variant="contained"
+            color="success"
+            startIcon={<DownloadIcon />}
+            onClick={handleExportExcel}
+            sx={{
+              borderRadius: 2,
+              fontWeight: "bold",
+              px: 3,
+              py: 1,
+              boxShadow: "0 4px 12px rgba(46, 125, 50, 0.2)",
+              background: "linear-gradient(45deg, #2e7d32 0%, #388e3c 100%)",
+              '&:hover': { background: "linear-gradient(45deg, #1b5e20 0%, #2e7d32 100%)" }
+            }}
+          >
+            تصدير لقائمة Excel
+          </Button>
+        )}
       </Box>
 
       <Card className="bookings-card">
         <CardContent>
           <TextField
             fullWidth
-            placeholder="ابحث بالعميل أو الفندق أو البريد الإلكتروني..."
+            placeholder="ابحث باسم العميل، نوع الحجز، الجنسية، رقم الهاتف أو جواز السفر..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             InputProps={{ startAdornment: <SearchIcon className="bookings-search-icon" /> }}
-            className="bookings-search"
+            sx={{ mb: 3 }}
           />
-          <TableContainer className="bookings-table-container">
-            <Table className="bookings-table">
-              <TableHead>
-                <TableRow>
-                  <TableCell className="bookings-table-cell-header">العميل</TableCell>
-                  <TableCell className="bookings-table-cell-header">الفندق</TableCell>
-                  <TableCell className="bookings-table-cell-header">الباقة</TableCell>
-                  <TableCell className="bookings-table-cell-header">تسجيل الوصول</TableCell>
-                  <TableCell className="bookings-table-cell-header">تسجيل المغادرة</TableCell>
-                  <TableCell className="bookings-table-cell-header">أفراد العائلة</TableCell>
-                  <TableCell className="bookings-table-cell-header">المبلغ</TableCell>
-                  <TableCell className="bookings-table-cell-header">الحالة</TableCell>
-                  <TableCell className="bookings-table-cell-header">الإجراءات</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {filteredBookings.map((booking) => (
-                  <TableRow key={booking.id} hover>
-                    <TableCell className="bookings-table-cell-customer">
-                      <Typography className="bookings-customer-name" fontWeight={600}>{booking.customer}</Typography>
-                      <Typography variant="caption" className="bookings-customer-email">{booking.email}</Typography>
-                    </TableCell>
-                    <TableCell className="bookings-table-cell">{booking.hotel}</TableCell>
-                    <TableCell className="bookings-table-cell">{booking.package}</TableCell>
-                    <TableCell className="bookings-table-cell">{booking.checkIn}</TableCell>
-                    <TableCell className="bookings-table-cell">{booking.checkOut}</TableCell>
-                    <TableCell className="bookings-table-cell">{booking.guests}</TableCell>
-                    <TableCell className="bookings-table-cell-amount">${booking.amount}</TableCell>
-                    <TableCell className="bookings-table-cell">{getStatusChip(booking.status)}</TableCell>
-                    <TableCell className="bookings-table-cell-actions">
-                      <IconButton size="small" color="primary" onClick={() => handleOpenDialog(booking)}>
-                        <EditIcon fontSize="small" />
-                      </IconButton>
-                      <IconButton size="small" color="error" onClick={() => handleDelete(booking.id)}>
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </TableCell>
+
+          {/* قسم الكبسات السريعة للفلترة اللحظية (Quick Filter Badges) */}
+          {!loading && (
+            <Stack 
+              direction="row" 
+              spacing={1} 
+              sx={{ mb: 3, overflowX: 'auto', pb: 1, direction: 'rtl' }}
+            >
+              <Chip
+                icon={<AllIcon />}
+                label={`كل الحجوزات (${getCountByStatus("All")})`}
+                clickable
+                variant={activeFilter === "All" ? "filled" : "outlined"}
+                color="primary"
+                onClick={() => setActiveFilter("All")}
+                sx={{ fontWeight: 'bold', p: 0.5 }}
+              />
+              <Chip
+                label={`قيد الانتظار (${getCountByStatus("Pending")})`}
+                clickable
+                variant={activeFilter === "Pending" ? "filled" : "outlined"}
+                sx={{ 
+                  fontWeight: 'bold', 
+                  p: 0.5,
+                  backgroundColor: activeFilter === "Pending" ? "#ff9800" : "transparent",
+                  color: activeFilter === "Pending" ? "#fff" : "#856404",
+                  borderColor: "#ff9800",
+                  '&:hover': { backgroundColor: "#fb8c00", color: "#fff" }
+                }}
+                onClick={() => setActiveFilter("Pending")}
+              />
+              <Chip
+                label={`المؤكدة (${getCountByStatus("Confirmed")})`}
+                clickable
+                variant={activeFilter === "Confirmed" ? "filled" : "outlined"}
+                sx={{ 
+                  fontWeight: 'bold', 
+                  p: 0.5,
+                  backgroundColor: activeFilter === "Confirmed" ? "#2e7d32" : "transparent",
+                  color: activeFilter === "Confirmed" ? "#fff" : "#0f5132",
+                  borderColor: "#2e7d32",
+                  '&:hover': { backgroundColor: "#1b5e20", color: "#fff" }
+                }}
+                onClick={() => setActiveFilter("Confirmed")}
+              />
+              <Chip
+                label={`المكتملة (${getCountByStatus("Completed")})`}
+                clickable
+                variant={activeFilter === "Completed" ? "filled" : "outlined"}
+                sx={{ 
+                  fontWeight: 'bold', 
+                  p: 0.5,
+                  backgroundColor: activeFilter === "Completed" ? "#0288d1" : "transparent",
+                  color: activeFilter === "Completed" ? "#fff" : "#084298",
+                  borderColor: "#0288d1",
+                  '&:hover': { backgroundColor: "#01579b", color: "#fff" }
+                }}
+                onClick={() => setActiveFilter("Completed")}
+              />
+              <Chip
+                label={`الملغاة (${getCountByStatus("Cancelled")})`}
+                clickable
+                variant={activeFilter === "Cancelled" ? "filled" : "outlined"}
+                sx={{ 
+                  fontWeight: 'bold', 
+                  p: 0.5,
+                  backgroundColor: activeFilter === "Cancelled" ? "#d32f2f" : "transparent",
+                  color: activeFilter === "Cancelled" ? "#fff" : "#842029",
+                  borderColor: "#d32f2f",
+                  '&:hover': { backgroundColor: "#c62828", color: "#fff" }
+                }}
+                onClick={() => setActiveFilter("Cancelled")}
+              />
+            </Stack>
+          )}
+
+          {loading ? (
+            <Box display="flex" justifyContent="center" p={5}><CircularProgress /></Box>
+          ) : (
+            <TableContainer>
+              <Table className="bookings-table">
+                <TableHead>
+                  <TableRow>
+                   
+                    <TableCell>العميل</TableCell>
+                    <TableCell>الجنسية وبيانات الجواز</TableCell>
+                   
+                    <TableCell>رقم الهاتف</TableCell>
+                    <TableCell>نوع الحجز</TableCell>
+                    <TableCell>تاريخ الحجز</TableCell>
+                    <TableCell>المرافقين</TableCell>
+                    <TableCell>المبلغ الإجمالي</TableCell>
+                    <TableCell>حالة الدفع</TableCell>
+                    <TableCell>الحالة</TableCell>
+                    <TableCell>الإجراءات</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {filteredBookings.map((booking) => (
+                    <TableRow key={booking.id} hover>
+                      
+
+                      {/* العميل */}
+                      <TableCell>
+                        <Typography fontWeight={600}>
+                          {booking.user?.firstName} {booking.user?.lastName}
+                        </Typography>
+                      </TableCell>
+
+                      {/* الجنسية ورقم الجواز مع تاريخ الانتهاء */}
+                      <TableCell>
+                        <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
+                          {booking.user?.nationality || "غير محدد"}
+                        </Typography>
+                        {booking.user?.passportNumber && (
+                          <Typography variant="caption" color="text.secondary" display="block">
+                            جواز: {booking.user.passportNumber} (ينتهي: {booking.user.passportExpiryDate ? new Date(booking.user.passportExpiryDate).toLocaleDateString('ar-EG') : 'غير محدد'})
+                          </Typography>
+                        )}
+                      </TableCell>
+
+                      
+                      
+                      {/* رقم الهاتف */}
+                      <TableCell>{booking.user?.phone}</TableCell>
+
+                      {/* نوع الحجز */}
+                      <TableCell>
+                        <Chip 
+                          label={booking.bookingType} 
+                          variant="outlined" 
+                          size="small" 
+                          color={booking.bookingType === "Package" ? "primary" : "secondary"}
+                        />
+                      </TableCell>
+
+                      {/* تاريخ الحجز */}
+                      <TableCell>
+                        {new Date(booking.bookingDate).toLocaleDateString('ar-EG')}
+                      </TableCell>
+
+                      {/* أفراد العائلة */}
+                      <TableCell>{booking.familyMembers}</TableCell>
+
+                      {/* المبلغ الإجمالي */}
+                      <TableCell>{booking.totalAmount.toLocaleString()} دولار</TableCell>
+
+                      {/* حالة الدفع */}
+                      <TableCell>
+                        <Typography variant="body2" sx={{ color: booking.paymentStatus === "Paid" ? "#2e7d32" : "#d32f2f", fontWeight: 'bold' }}>
+                          {booking.paymentStatus === "Paid" ? "مدفوع" : "غير مدفوع"}
+                        </Typography>
+                      </TableCell>
+
+                      {/* حالة الحجز */}
+                      <TableCell>{getStatusChip(booking.status)}</TableCell>
+
+                      {/* الإجراءات */}
+                      <TableCell>
+                        <Box sx={{ display: 'flex', gap: 0.5 }}>
+                          
+                          {/* تأكيد الحجز */}
+                          {booking.status === "Pending" && (
+                            <Tooltip title="تأكيد الحجز">
+                              <IconButton size="small" sx={{ color: '#2e7d32' }} onClick={() => handleAction(booking.id, 'confirm')}>
+                                <ConfirmIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+
+                          {/* إكمال الحجز */}
+                          {booking.status === "Confirmed" && (
+                            <Tooltip title="إكمال الحجز">
+                              <IconButton size="small" color="primary" onClick={() => handleAction(booking.id, 'complete')}>
+                                <CompleteIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+
+                          {/* زر الدفع */}
+                          {booking.paymentStatus === "Unpaid" && booking.status !== "Cancelled" && (
+                            <Tooltip title="تحويل لمدفوع">
+                              <IconButton size="small" sx={{ color: '#ff9800' }} onClick={() => handleAction(booking.id, 'markPaid')}>
+                                <PaidIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+
+                          {/* إلغاء الحجز */}
+                          {booking.status !== "Cancelled" && booking.status !== "Completed" && (
+                            <Tooltip title="إلغاء الحجز">
+                              <IconButton size="small" color="error" onClick={() => handleAction(booking.id, 'cancel')}>
+                                <CancelIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {filteredBookings.length === 0 && (
+                <Box sx={{ textAlign: 'center', p: 5 }}>
+                  <Typography color="text.secondary">لا توجد حجوزات تطابق خيارات الفلترة المحددة</Typography>
+                </Box>
+              )}
+            </TableContainer>
+          )}
         </CardContent>
       </Card>
-
-      {/* Add/Edit Dialog */}
-      <Dialog open={openDialog} onClose={handleCloseDialog} maxWidth="md" fullWidth PaperProps={{ className: "bookings-dialog-paper" }}>
-        <DialogTitle className="bookings-dialog-title">{editingItem ? "تعديل" : "إضافة"} حجز</DialogTitle>
-        <Formik initialValues={initialValues} validationSchema={validationSchema} onSubmit={handleSave}>
-          {({ errors, touched, isSubmitting }) => (
-            <Form>
-              <DialogContent>
-                <Grid container spacing={2}>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="customer">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="اسم العميل" error={touched.customer && Boolean(errors.customer)} helperText={touched.customer && errors.customer} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="email">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="البريد الإلكتروني" type="email" error={touched.email && Boolean(errors.email)} helperText={touched.email && errors.email} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="hotel">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="الفندق" error={touched.hotel && Boolean(errors.hotel)} helperText={touched.hotel && errors.hotel} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="package">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="الباقة" error={touched.package && Boolean(errors.package)} helperText={touched.package && errors.package} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="checkIn">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="تاريخ الوصول" type="date" InputLabelProps={{ shrink: true }} error={touched.checkIn && Boolean(errors.checkIn)} helperText={touched.checkIn && errors.checkIn} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="checkOut">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="تاريخ المغادرة" type="date" InputLabelProps={{ shrink: true }} error={touched.checkOut && Boolean(errors.checkOut)} helperText={touched.checkOut && errors.checkOut} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="guests">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="عدد افراد العائلة" type="number" error={touched.guests && Boolean(errors.guests)} helperText={touched.guests && errors.guests} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Field name="amount">
-                      {({ field }) => (
-                        <TextField {...field} fullWidth label="المبلغ ($)" type="number" error={touched.amount && Boolean(errors.amount)} helperText={touched.amount && errors.amount} />
-                      )}
-                    </Field>
-                  </Grid>
-                  <Grid item xs={12}>
-                    <Field name="status">
-                      {({ field }) => (
-                        <TextField {...field} select fullWidth label="الحالة" SelectProps={{ native: true }} error={touched.status && Boolean(errors.status)} helperText={touched.status && errors.status}>
-                          <option value="pending">قيد الانتظار</option>
-                          <option value="confirmed">مؤكد</option>
-                          <option value="canceled">ملغى</option>
-                          <option value="completed">مكتمل</option>
-                        </TextField>
-                      )}
-                    </Field>
-                  </Grid>
-                </Grid>
-              </DialogContent>
-              <DialogActions className="bookings-dialog-actions">
-                <Button onClick={handleCloseDialog}>إلغاء</Button>
-                <Button type="submit" variant="contained" disabled={isSubmitting}>
-                  {isSubmitting ? "جاري الحفظ..." : "حفظ"}
-                </Button>
-              </DialogActions>
-            </Form>
-          )}
-        </Formik>
-      </Dialog>
     </Box>
   );
 };

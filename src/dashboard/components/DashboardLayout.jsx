@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Outlet, useNavigate, useLocation } from "react-router-dom";
+import { motion } from "framer-motion";
 import "./DashboardLayout.css";
 import {
   Box,
@@ -19,10 +20,7 @@ import {
   Menu,
   MenuItem,
   Divider,
-  // useTheme,
-  // Badge,
   Tooltip,
-  InputBase,
 } from "@mui/material";
 import {
   Menu as MenuIcon,
@@ -33,38 +31,31 @@ import {
   Settings as SettingsIcon,
   Logout as LogoutIcon,
   Hotel as HotelIcon,
+  Mosque as UmrahIcon,
+  DirectionsBus as BusIcon,
   Close as CloseIcon,
-  ChevronLeft as ChevronLeftIcon,
-  ChevronRight as ChevronRightIcon,
   AutoStories as GuideIcon,
+  Public as CountryIcon,
+  Reviews as ReviewsIcon,
 } from "@mui/icons-material";
-import NotificationsIcon from '@mui/icons-material/Notifications';
-const DRAWER_WIDTH = 280;
+import SupportIcon from "@mui/icons-material/SupportAgent";
 
-
-
+// استدعاء مكون الإشعارات المخصص
+import NotificationBell from "../pages/NotificationBell";
 
 const DashboardLayout = () => {
-  // const theme = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState(null);
 
-  const handleDrawerToggle = () => {
-    setDrawerOpen(!drawerOpen);
-  };
-
-  const handleMenuOpen = (event) => {
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-  };
+  const handleDrawerToggle = () => setDrawerOpen(!drawerOpen);
+  const handleMenuOpen = (event) => setAnchorEl(event.currentTarget);
+  const handleMenuClose = () => setAnchorEl(null);
 
   const handleLogout = () => {
     localStorage.removeItem("adminUser");
+    localStorage.removeItem("token");
     navigate("/login", { replace: true });
     handleMenuClose();
   };
@@ -75,17 +66,38 @@ const DashboardLayout = () => {
     { text: "المستخدمين", icon: <PeopleIcon />, path: "/dashboard/users" },
     { text: "الفنادق", icon: <HotelIcon />, path: "/dashboard/hotels" },
     { text: "الباقات", icon: <AssessmentIcon />, path: "/dashboard/packages" },
+    { text: "الرحلات", icon: <UmrahIcon />, path: "/dashboard/trips" },
+    { text: "خدمات النقل", icon: <BusIcon />, path: "/dashboard/transport-services" },
     { text: "الدليل الشرعي", icon: <GuideIcon />, path: "/dashboard/religious-guide" },
-    { text: "الإعدادات", icon: <SettingsIcon />, path: "/dashboard/settings" },
+    { text: "الدول", icon: <CountryIcon />, path: "/dashboard/countries" },
+    { text: "المدن", icon: <CountryIcon />, path: "/dashboard/cities" },
+    { text: "المراجعات", icon: <ReviewsIcon />, path: "/dashboard/reviews" },
+    { text: "مراقبة البنية التحتية والشبكة", icon: <SettingsIcon />, path: "/dashboard/network-monitor" },
+    { text: "مساعد إدارة الأزمات الذكي", icon: <SettingsIcon />, path: "/dashboard/resolution" },
+    { text: "الدعم", icon: <SupportIcon />, path: "/dashboard/support" }
   ];
+
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: {
+      opacity: 1,
+      transition: { staggerChildren: 0.04 }
+    }
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, x: 20 },
+    show: { opacity: 1, x: 0, transition: { type: "spring", stiffness: 300, damping: 24 } }
+  };
 
   const drawer = (
     <Box className='sidebar-container'>
       {/* Logo Section */}
       <Box className='sidebar-header'>
-        <Box className='sidebar-logo'>
+        <Box className='sidebar-logo-wrapper'>
+          <Box className='sidebar-logo-icon'>🕋</Box>
           <Typography variant='h4' className='sidebar-logo-text'>
-            نُسك
+            نُسُك
           </Typography>
         </Box>
         <IconButton onClick={handleDrawerToggle} className='sidebar-close-btn'>
@@ -94,37 +106,44 @@ const DashboardLayout = () => {
       </Box>
 
       {/* Navigation Menu */}
-      <List className='sidebar-menu'>
-        {menuItems.map((item) => {
-          const isActive = location.pathname === item.path;
-          return (
-            <ListItem
-              key={item.text}
-              disablePadding
-              className='sidebar-list-item'>
-              <ListItemButton
-                onClick={() => {
-                  navigate(item.path);
-                  setDrawerOpen(false);
-                }}
-                className={`sidebar-menu-item ${isActive ? "active" : ""}`}>
-                <ListItemIcon className='sidebar-icon'>
-                  {item.icon}
-                </ListItemIcon>
-                <ListItemText
-                  primary={item.text}
-                  primaryTypographyProps={{
-                    className: "sidebar-menu-text",
-                  }}
-                />
-                {isActive && (
-                  <ChevronLeftIcon className='sidebar-active-indicator' />
-                )}
-              </ListItemButton>
-            </ListItem>
-          );
-        })}
-      </List>
+      <motion.div variants={containerVariants} initial="hidden" animate="show">
+        <List className='sidebar-menu'>
+          {menuItems.map((item) => {
+            const isActive = location.pathname === item.path;
+            return (
+              <motion.div variants={itemVariants} key={item.text}>
+                <ListItem disablePadding className='sidebar-list-item'>
+                  <ListItemButton
+                    onClick={() => {
+                      navigate(item.path);
+                      setDrawerOpen(false);
+                    }}
+                    className={`sidebar-menu-item ${isActive ? "active" : ""}`}
+                  >
+                    <ListItemIcon className='sidebar-icon'>
+                      {item.icon}
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={item.text}
+                      primaryTypographyProps={{ className: "sidebar-menu-text" }}
+                    />
+                    {isActive && (
+                      <motion.div layoutId="activeIndicator" className="active-dot" />
+                    )}
+                  </ListItemButton>
+                </ListItem>
+              </motion.div>
+            );
+          })}
+        </List>
+      </motion.div>
+
+      {/* Sidebar Footer */}
+      <Box className='sidebar-footer'>
+        <Typography variant='caption' className='sidebar-footer-version'>
+          منصة نُسك الرقمية v2.0
+        </Typography>
+      </Box>
     </Box>
   );
 
@@ -132,34 +151,36 @@ const DashboardLayout = () => {
     <Box className='dashboard-wrapper'>
       {/* AppBar */}
       <AppBar position='fixed' className='appbar'>
-        <Toolbar>
-          <Tooltip title='القائمة'>
-            <IconButton
-              color='inherit'
-              edge='start'
-              onClick={handleDrawerToggle}
-              className='menu-toggle-btn'>
-              <MenuIcon />
-            </IconButton>
-          </Tooltip>
-
-          <Typography variant='h6' className='appbar-title'>
-            لوحة تحكم الادمن
-          </Typography>
-                
-            {/* Notifications */}
-            <Tooltip title="الإشعارات">
-              <IconButton  
-              sx={{ color: 'text.secondary' }}
-              onClick={() => console.log("فتح الإشعارات")}>
-                <NotificationsIcon />
+        <Toolbar className="appbar-toolbar">
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Tooltip title='القائمة'>
+              <IconButton edge='start' onClick={handleDrawerToggle} className='menu-toggle-btn'>
+                <MenuIcon />
               </IconButton>
             </Tooltip>
-          {/* User Menu */}
-          <Box className='appbar-user-menu'>
-            <IconButton onClick={handleMenuOpen} className='user-avatar-btn'>
-              <Avatar className='user-avatar'>م</Avatar>
-            </IconButton>
+            <Typography variant='h6' className='appbar-title'>
+              لوحة التحكم الإدارية
+            </Typography>
+          </Box>
+
+          {/* Action Area */}
+          <Box className='appbar-actions' sx={{ display: "flex", alignItems: "center" }}>
+            
+            {/* إضافة مكون زر الإشعارات في مكان ممتاز في الهيدر */}
+            <NotificationBell />
+
+            <Divider orientation="vertical" variant="middle" flexItem sx={{ mx: 1.5, borderColor: '#e4e8ec' }} />
+
+            {/* User Menu */}
+            <Box className='appbar-user-menu'>
+              <IconButton onClick={handleMenuOpen} className='user-avatar-btn'>
+                <Avatar className='user-avatar'>م</Avatar>
+                <Box className="user-hidden-info">
+                  <Typography className="user-nav-name">مسؤول النظام</Typography>
+                  <Typography className="user-nav-role">إدمن عام</Typography>
+                </Box>
+              </IconButton>
+            </Box>
           </Box>
 
           <Menu
@@ -167,11 +188,10 @@ const DashboardLayout = () => {
             open={Boolean(anchorEl)}
             onClose={handleMenuClose}
             className='user-menu'
-            PaperProps={{
-              className: "user-menu-paper",
-            }}
-            transformOrigin={{ horizontal: "right", vertical: "top" }}
-            anchorOrigin={{ horizontal: "right", vertical: "bottom" }}>
+            PaperProps={{ className: "user-menu-paper" }}
+            transformOrigin={{ horizontal: "left", vertical: "top" }}
+            anchorOrigin={{ horizontal: "left", vertical: "bottom" }}
+          >
             <Box className='user-menu-header'>
               <Typography variant='subtitle2' className='user-menu-name'>
                 مسؤول النظام
@@ -181,18 +201,17 @@ const DashboardLayout = () => {
               </Typography>
             </Box>
             <Divider />
-                <MenuItem
-          onClick={() => {
-            handleMenuClose();
-            navigate("/dashboard/profile");
-          }}
-          className='user-menu-item'>
-          <ListItemIcon>
-            <PeopleIcon fontSize='small' /> 
-          </ListItemIcon>
-          الملف الشخصي
-        </MenuItem>
-            <Divider />
+            <MenuItem
+              onClick={() => {
+                handleMenuClose();
+                navigate("/dashboard/profile");
+              }}
+              className='user-menu-item'
+            >
+              <ListItemIcon><PeopleIcon fontSize='small' sx={{ color: '#0f172a' }} /></ListItemIcon>
+              الملف الشخصي
+            </MenuItem>
+            <Divider sx={{ my: '0px !important' }} />
             <MenuItem onClick={handleLogout} className='user-menu-logout'>
               <ListItemIcon>
                 <LogoutIcon fontSize='small' color='error' />
@@ -205,21 +224,16 @@ const DashboardLayout = () => {
 
       {/* Drawer */}
       <Drawer
+        anchor="right"
         variant='temporary'
         open={drawerOpen}
         onClose={handleDrawerToggle}
         ModalProps={{ keepMounted: true }}
         className='sidebar-drawer'
-        PaperProps={{
-          className: "sidebar-drawer-paper",
-        }}>
+        PaperProps={{ className: "sidebar-drawer-paper" }}
+      >
         {drawer}
       </Drawer>
-
-      {/* Backdrop overlay when drawer is open */}
-      {drawerOpen && (
-        <Box className='sidebar-backdrop' onClick={handleDrawerToggle} />
-      )}
 
       {/* Main Content */}
       <Box className='main-content'>

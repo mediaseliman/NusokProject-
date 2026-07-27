@@ -10,7 +10,7 @@
 .page-header {
   margin-bottom: 32px;
   padding: 24px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #c5a880 0%, #0f172a 100%);
   border-radius: 20px;
   box-shadow: 0 8px 24px rgba(102, 126, 234, 0.25);
   color: white;
@@ -41,6 +41,7 @@
   border: 1px solid rgba(0, 0, 0, 0.04) !important;
   overflow: hidden;
   position: relative;
+ 
 }
 
 .stat-card::before {
@@ -50,7 +51,7 @@
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(90deg, #c5a880 0%, #0f172a 100%);
   opacity: 0;
   transition: opacity 0.3s ease;
 }
