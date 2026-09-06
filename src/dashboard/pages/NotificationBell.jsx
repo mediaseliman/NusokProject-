@@ -66,10 +66,10 @@ const NotificationBell = () => {
       notificationItem.entityId;
 
     if (message.includes("تقييم")) {
-      navigate("/dashboard/reviews");
+      navigate("reviews");
     } else {
       // التوجيه لصفحة الحجوزات وتمرير الـ ID لتظليل السطر المطلوب
-      navigate("dashboard/bookings", {
+      navigate("bookings", {
       state: { singleBookingId: bookingId },
     });
     }
@@ -95,7 +95,7 @@ const NotificationBell = () => {
     }).then((result) => {
       if (result.isConfirmed) {
       // التوجيه لصفحة الحجوزات وتمرير singleBookingId فقط
-      navigate("dashboard/bookings", {
+      navigate("/bookings", {
         state: { singleBookingId: notificationItem.bookingId },
       });
     }
