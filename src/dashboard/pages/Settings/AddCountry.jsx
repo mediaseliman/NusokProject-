@@ -47,7 +47,7 @@ const AddCountry = ({ onCountryAdded }) => {
   const handleOpen = () => {
     setOpen(true);
     setError(null);
-    formik.resetForm(); // إعادة ضبط النموذج عند الفتح
+    formik.resetForm();
   };
 
   const handleClose = () => {
@@ -91,22 +91,49 @@ const AddCountry = ({ onCountryAdded }) => {
       if (onCountryAdded) onCountryAdded();
       
     } catch (err) {
-      let errorMessage = "حدث خطأ غير متوقع";
-      if (err.response && err.response.data.errors) {
-        const serverErrors = err.response.data.errors;
+      // إغلاق نافذة الإضافة مباشرة لفتح تنبيه SweetAlert بوضوح
+      handleClose();
+
+      const status = err.response?.status;
+      const resData = err.response?.data;
+
+      // استخراج رسالة الخطأ من السيرفر
+      let errorMessage = "حدث خطأ أثناء إضافة الدولة";
+
+      if (typeof resData === "string") {
+        errorMessage = resData;
+      } else if (resData?.title) {
+        // التقاط عنوان الخطأ مثل "البلد موجود بالفعل"
+        errorMessage = resData.title;
+      } else if (resData?.message) {
+        errorMessage = resData.message;
+      } else if (resData?.errors) {
+        const serverErrors = resData.errors;
         errorMessage = serverErrors["Code.Length"]?.[0] || "تأكد من صحة البيانات المدخلة";
       }
 
-      // تنبيه الخطأ
-      Swal.fire({
-        icon: 'error',
-        title: 'فشلت العملية',
-        text: errorMessage,
-        confirmButtonColor: '#d32f2f',
-        confirmButtonText: 'إغلاق',
-      });
-
       setError(errorMessage);
+
+      // تأخير بسيط لضمان اختفاء الـ Dialog قبل إظهار SweetAlert2
+      setTimeout(() => {
+        if (status === 409) {
+          Swal.fire({
+            icon: 'error',
+            title: 'تنبيه تكرار البيانات',
+            text: errorMessage, // سيعرض: "البلد موجود بالفعل"
+            confirmButtonColor: '#d32f2f',
+            confirmButtonText: 'حسناً',
+          });
+        } else {
+          Swal.fire({
+            icon: 'error',
+            title: 'فشلت العملية',
+            text: errorMessage,
+            confirmButtonColor: '#d32f2f',
+            confirmButtonText: 'إغلاق',
+          });
+        }
+      }, 150);
     }
   };
 
@@ -178,7 +205,6 @@ const AddCountry = ({ onCountryAdded }) => {
               type="submit"
               variant="contained"
               color="success"
-              // الزر معطل في حالة وجود أخطاء أو الحقول فارغة
               disabled={!formik.isValid || !formik.dirty}
               sx={{ px: 4, borderRadius: 2, fontWeight: 'bold' }}
             >

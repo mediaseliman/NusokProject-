@@ -1,5 +1,5 @@
 /** @format */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   IconButton,
   Badge,
@@ -14,96 +14,155 @@ import {
   CircularProgress,
   Tooltip
 } from "@mui/material";
+import { useNavigate } from "react-router-dom";
 import {
   Notifications as NotificationsIcon,
   NotificationsActive as ActiveIcon,
   Drafts as ReadIcon
 } from "@mui/icons-material";
 import axios from "axios";
+import Swal from "sweetalert2";
 
 const NotificationBell = () => {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [anchorEl, setAnchorEl] = useState(null);
 
-  // جلب الإشعارات
-  const fetchNotifications = async (isInitialCall = false) => {
-    try {
-      if (isInitialCall) setLoading(true);
+  const BASE_URL = "http://umrahbooking.runasp.net/api/Notifications";
 
-      const token = localStorage.getItem("token");
-      const response = await axios.get(
-        "http://umrahbooking.runasp.net/api/Notifications/GetAdminNotifications",
-        {
-          headers: { Authorization: `Bearer ${token}` }
-        }
-      );
-
-      if (Array.isArray(response.data)) {
-        setNotifications(response.data);
-      } else if (response.data && Array.isArray(response.data.data)) {
-        setNotifications(response.data.data);
-      }
-    } catch (error) {
-      console.error("خطأ في جلب الإشعارات:", error);
-    } finally {
-      if (isInitialCall) setLoading(false);
-    }
-  };
-
-  // التبديل إلى "مقروء" عند الضغط على إشعار معين
+  // دالة تحويل الحالة إلى مقروء والتوجيه لسطر الحجز
   const handleMarkAsRead = async (notificationItem) => {
-    // 1. القيد المحلي لتسريع الاستجابة بصرياً للمستخدم (Optimistic UI Update)
-    setNotifications((prev) =>
-      prev.map((item) =>
+    // 1. تحديث الحالة محلياً
+    setNotifications((prevNotifications) =>
+      prevNotifications.map((item) =>
         item.id === notificationItem.id ? { ...item, isRead: true } : item
       )
     );
 
-    // 2. إرسال الطلب إلى الـ API إذا لم يكن مقروءاً بالفعل
+    // 2. تحديث الحالة عبر الـ API
     if (!notificationItem.isRead && notificationItem.id) {
       try {
         const token = localStorage.getItem("token");
-        await axios.post(
-          `http://umrahbooking.runasp.net/api/Notifications/MarkAsRead/${notificationItem.id}`,
+        await axios.put(
+          `${BASE_URL}/MarkAsRead/${notificationItem.id}`,
           {},
-          {
-            headers: { Authorization: `Bearer ${token}` }
-          }
+          { headers: { Authorization: `Bearer ${token}` } }
         );
       } catch (error) {
         console.error("خطأ في تحديث حالة الإشعار:", error);
-        // إعادة الجلب لضمان مطابقة البيانات مع السيرفر في حال حدث خطأ
         fetchNotifications(false);
       }
     }
 
     handleClose();
+
+    // 3. تحديد ID الحجز للتوجيه
+    const message = notificationItem.message || "";
+    // تأكد أن السيرفر يرسل معرف الحجز باسم bookingId أو targetId أو entityId
+    const bookingId =
+      notificationItem.bookingId ||
+      notificationItem.targetId ||
+      notificationItem.entityId;
+
+    if (message.includes("تقييم")) {
+      navigate("/dashboard/reviews");
+    } else {
+      // التوجيه لصفحة الحجوزات وتمرير الـ ID لتظليل السطر المطلوب
+      navigate("dashboard/bookings", {
+      state: { singleBookingId: bookingId },
+    });
+    }
   };
+
+  // إظهار تنبيه عصري بـ Swal عند وصول إشعار جديد
+  const showSwalNotification = (notificationItem) => {
+    Swal.fire({
+      toast: true,
+      position: "bottom-start",
+      icon: "info",
+      title: "إشعار جديد 🔔",
+      text: notificationItem.message || "لديك حجز جديد",
+      showConfirmButton: true,
+      confirmButtonText: "عرض الحجز",
+      confirmButtonColor: "#10b981",
+      showCloseButton: true,
+      timer: 8000,
+      timerProgressBar: true,
+      customClass: {
+        popup: "swal2-rtl-popup"
+      }
+    }).then((result) => {
+      if (result.isConfirmed) {
+      // التوجيه لصفحة الحجوزات وتمرير singleBookingId فقط
+      navigate("dashboard/bookings", {
+        state: { singleBookingId: notificationItem.bookingId },
+      });
+    }
+    });
+  };
+
+  // جلب الإشعارات
+  const fetchNotifications = useCallback(async (isInitialCall = false) => {
+    try {
+      if (isInitialCall) setLoading(true);
+
+      const token = localStorage.getItem("token");
+      const response = await axios.get(`${BASE_URL}/GetAdminNotifications`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      let newData = [];
+      if (Array.isArray(response.data)) {
+        newData = response.data;
+      } else if (response.data && Array.isArray(response.data.data)) {
+        newData = response.data.data;
+      }
+
+      setNotifications((prevNotifications) => {
+        if (!isInitialCall && prevNotifications.length > 0) {
+          const prevIds = new Set(prevNotifications.map((item) => item.id));
+          const newItems = newData.filter(
+            (item) => !item.isRead && !prevIds.has(item.id)
+          );
+
+          if (newItems.length > 0) {
+            showSwalNotification(newItems[0]);
+          }
+        }
+        return newData;
+      });
+    } catch (error) {
+      console.error("خطأ في جلب الإشعارات:", error);
+    } finally {
+      if (isInitialCall) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchNotifications(true);
 
-    // Polling كل 5 ثوانٍ
     const intervalId = setInterval(() => {
       fetchNotifications(false);
-    }, 5000);
+    }, 10000);
 
     return () => clearInterval(intervalId);
-  }, []);
+  }, [fetchNotifications]);
 
-  const handleClick = (event) => {
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleClose = () => {
-    setAnchorEl(null);
-  };
+  const handleClick = (event) => setAnchorEl(event.currentTarget);
+  const handleClose = () => setAnchorEl(null);
 
   const open = Boolean(anchorEl);
-  
-  // حساب عدد الإشعارات غير المقروءة فقط للشارة (Badge)
   const unreadCount = notifications.filter((item) => !item.isRead).length;
+
+  const formatDate = (dateString) => {
+    if (!dateString) return "";
+    const date = new Date(dateString);
+    return date.toLocaleString("ar-EG", {
+      dateStyle: "short",
+      timeStyle: "short"
+    });
+  };
 
   return (
     <Box>
@@ -169,9 +228,9 @@ const NotificationBell = () => {
           </Box>
         ) : (
           <List sx={{ width: "100%", padding: 0 }}>
-            {notifications.map((item, index) => (
+            {notifications.map((item) => (
               <ListItem
-                key={item.id || index}
+                key={item.id}
                 button
                 onClick={() => handleMarkAsRead(item)}
                 sx={{
@@ -195,7 +254,7 @@ const NotificationBell = () => {
                       fontWeight={item.isRead ? "normal" : "bold"}
                       color={item.isRead ? "text.secondary" : "text.primary"}
                     >
-                      {item.title || item.message || "إشعار جديد"}
+                      {item.message || "إشعار جديد"}
                     </Typography>
                   }
                   secondary={
@@ -203,8 +262,9 @@ const NotificationBell = () => {
                       variant="caption"
                       color="text.secondary"
                       display="block"
+                      sx={{ marginTop: "4px" }}
                     >
-                      {item.details || item.body || item.createdDate || ""}
+                      {formatDate(item.createdAt)}
                     </Typography>
                   }
                 />

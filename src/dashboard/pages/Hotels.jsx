@@ -52,39 +52,41 @@ const Hotels = () => {
   }, []);
 
   // --- Yup Validation Schema ---
+  // تم تحسين التعبير النمطي للغة العربية ليسمح بالمسافات والأرقام والرموز الشائعة
+  const arabicRegex = /^[\u0600-\u06FF0-9\s!.,\-()]+$/;
+
   const validationSchema = Yup.object().shape({
-   name: Yup.string()
-    .required("اسم الفندق مطلوب")
-    .min(3, 'الاسم يجب أن يكون 3 حروف على الأقل')
-    .matches(
-      /^[\u0600-\u06FF\s]+$/, 
-      'يجب إدخال الاسم باللغة العربية فقط'
-    ),
-    cityId: Yup.string().required("يجب اختيار المدينة"),
-    address: Yup.string().required("الموقع مطلوب").matches(
-      /^[\u0600-\u06FF\s]+$/, 
-      'يجب إدخال الاسم باللغة العربية فقط'
-    ),
+    name: Yup.string()
+      .required("اسم الفندق مطلوب")
+      .min(3, 'الاسم يجب أن يكون 3 حروف على الأقل')
+      .matches(arabicRegex, 'يجب إدخال الاسم باللغة العربية فقط'),
+    cityId: Yup.string().when([], {
+      is: () => !editingItem,
+      then: (schema) => schema.required("يجب اختيار المدينة"),
+      otherwise: (schema) => schema.notRequired()
+    }),
+    address: Yup.string()
+      .required("الموقع مطلوب")
+      .matches(arabicRegex, 'يجب إدخال الموقع باللغة العربية فقط'),
     distanceToHaram: Yup.number()
       .typeError("يجب أن يكون رقماً")
       .min(0, "لا يمكن أن يكون البعد سالباً")
       .required("البعد عن الحرم مطلوب"),
     rating: Yup.number()
+      .typeError("يجب أن يكون رقماً")
       .min(0, "الحد الأدنى 0")
       .max(5, "الحد الأقصى 5")
       .required("التقييم مطلوب"),
     price: Yup.number()
+      .typeError("يجب أن يكون رقماً")
       .min(0, "السعر يجب أن يكون موجباً")
       .required("السعر مطلوب"),
     image: Yup.string()
       .url("يجب إدخال رابط URL صحيح")
       .required("رابط الصورة مطلوب"),
     description: Yup.string()
-    .required("الوصف مطلوب")
-    .matches(
-      /^[\u0600-\u06FF\s]+$/, 
-      'يجب إدخال الاسم باللغة العربية فقط'
-    ),
+      .required("الوصف مطلوب")
+      .matches(arabicRegex, 'يجب إدخال الوصف باللغة العربية فقط'),
   });
 
   const handleOpenDialog = (item = null) => {
@@ -130,7 +132,40 @@ const Hotels = () => {
       fetchData(); 
       handleCloseDialog();
     } catch (error) {
-      Swal.fire("خطأ", "فشل في حفظ البيانات، تأكد من صحة المدخلات", error);
+      console.log("تفاصيل خطأ السيرفر:", error.response?.data);
+      console.log(error.response.data.errors);
+      if (error.response && error.response.status === 400) {
+         handleCloseDialog();
+        const responseData = error.response.data;
+        let errorMessage = "فشل في حفظ البيانات، تأكد من صحة المدخلات";
+
+        if (responseData?.errors) {
+          if (responseData.errors["Hotel.AlreadyExists"]) {
+            errorMessage = responseData.errors["Hotel.AlreadyExists"][0];
+          } else {
+            const firstErrorKey = Object.keys(responseData.errors)[0];
+            if (firstErrorKey && responseData.errors[firstErrorKey].length > 0) {
+              errorMessage = responseData.errors[firstErrorKey][0];
+            }
+          }
+        } else if (typeof responseData === "string") {
+          errorMessage = responseData;
+        }
+
+        Swal.fire({
+          title: "تنبيه",
+          text: errorMessage,
+          icon: "warning",
+          confirmButtonText: "موافق"
+        });
+      } else {
+        Swal.fire({
+          title: "خطأ",
+          text: "حدث خطأ غير متوقع في السيرفر",
+          icon: "error",
+          confirmButtonText: "موافق"
+        });
+      }
     } finally {
       actions.setSubmitting(false);
     }
@@ -152,10 +187,10 @@ const Hotels = () => {
         Swal.fire("حُذف!", "تم حذف الفندق بنجاح", "success");
       } catch (error) {
         const errorMessage = error.response?.status === 409 
-        ? "لا يمكن حذف الفندق لوجود بيانات مرتبطة به (مثل حجوزات)" 
-        : "فشل عملية الحذف";
+          ? "لا يمكن حذف الفندق لوجود بيانات مرتبطة به (مثل حجوزات)" 
+          : "فشل عملية الحذف";
         
-      Swal.fire("خطأ", errorMessage, "error");
+        Swal.fire("خطأ", errorMessage, "error");
       }
     }
   };
@@ -170,9 +205,9 @@ const Hotels = () => {
     name: editingItem?.name || "",
     cityId: editingItem?.cityId || "",
     address: editingItem?.location || "",
-    distanceToHaram: editingItem?.distanceFromHaram || 0,
-    rating: editingItem?.starsRating || 0,
-    price: editingItem?.pricePerNight || 0,
+    distanceToHaram: editingItem?.distanceFromHaram ?? 0,
+    rating: editingItem?.starsRating ?? 0,
+    price: editingItem?.pricePerNight ?? 0,
     image: editingItem?.imageUrl || editingItem?.image || "",
     description: editingItem?.description || ""
   };
@@ -374,7 +409,7 @@ const Hotels = () => {
                       as={TextField}
                       fullWidth label="الوصف" size="small" multiline rows={1} 
                       error={touched.description && Boolean(errors.description)} 
-                    helperText={touched.description && errors.description}
+                      helperText={touched.description && errors.description}
                     />
                   </Grid>
                 </Grid>

@@ -5,7 +5,7 @@ import axios from "axios";
 import {
   Box, Card, CardContent, Typography, Button, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, IconButton, Dialog, DialogTitle,
-  DialogContent, DialogActions, TextField, Grid, Chip, CircularProgress, 
+  DialogContent, DialogActions, TextField, Grid, CircularProgress, 
   LinearProgress, Tooltip, Paper
 } from "@mui/material";
 import { 
@@ -14,8 +14,8 @@ import {
   Mosque as UmrahIcon, 
   PersonAddAlt1 as PerPersonIcon, 
   Groups as CapacityIcon,
-  FlightTakeoff as DepartureIcon, // أيقونة الذهاب
-  FlightLand as ReturnIcon // أيقونة العودة
+  FlightTakeoff as DepartureIcon, 
+  FlightLand as ReturnIcon 
 } from "@mui/icons-material";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -23,6 +23,7 @@ import Swal from "sweetalert2";
 import { format } from "date-fns";
 
 const BASE_URL = "http://umrahbooking.runasp.net";
+const TOTAL_BUS_CAPACITY = 15;
 
 const Trips = () => {
   const [trips, setTrips] = useState([]);
@@ -34,6 +35,7 @@ const Trips = () => {
   const token = localStorage.getItem("token");
   const headers = { Authorization: `Bearer ${token}` };
 
+  // جلب البيانات معاً (الرحلات)
   const fetchData = async () => {
     try {
       setLoading(true);
@@ -51,25 +53,33 @@ const Trips = () => {
     fetchData();
   }, []);
 
-  // دالة لتحديد لون مؤشر الامتلاء ديناميكياً بناءً على القيمة الحالية من 15
+   // دالة لتحديد لون مؤشر الامتلاء ديناميكياً بناءً على القيمة الحالية من 15
   const getOccupancyColor = (capacity) => {
     const percentage = (capacity / 15) * 100;
     if (percentage >= 100) return "error";    // الأحمر إذا اكتملت تماماً (15/15)
     if (percentage >= 75) return "warning";   // البرتقالي إذا اقتربت من الاكتمال (مثال 12 من 15)
     return "success";                         // الأخضر الافتراضي المتاح
   };
-
-  // إعداد Yup Validation (نفس كودك الأصلي تماماً)
+const arabicRegex = /^[\u0600-\u06FF0-9\s!.,\-()]+$/;
   const validationSchema = Yup.object({
-    title: Yup.string().required("عنوان الرحلة مطلوب"),
-    description: Yup.string().min(10, "الوصف يجب أن يكون أكثر تفصيلاً").required("الوصف مطلوب"),
-    startDate: Yup.date().required("تاريخ البداية مطلوب"),
-    endDate: Yup.date().min(Yup.ref('startDate'), "تاريخ العودة يجب أن يكون بعد تاريخ الذهاب").required("تاريخ النهاية مطلوب"),
+    title: Yup.string().required("عنوان الرحلة مطلوب").matches(arabicRegex, 'يجب إدخال عنوان الرحلة باللغة العربية فقط'),
+    description: Yup.string().min(10, "الوصف يجب أن يكون أكثر تفصيلاً").required("الوصف مطلوب").matches(arabicRegex, 'يجب إدخال الوصف باللغة العربية فقط'),
+    startDate: Yup.date()
+      .required("تاريخ البداية مطلوب")
+      .test("is-future-or-today", "لا يمكن اختيار تاريخ سابق لتاريخ اليوم", function (value) {
+        if (!value) return false;
+        const selectedDate = new Date(value);
+        const now = new Date();
+        now.setSeconds(0, 0);
+        return selectedDate >= now;
+      }),
+    endDate: Yup.date()
+      .required("تاريخ النهاية مطلوب")
+      .min(Yup.ref('startDate'), "تاريخ العودة يجب أن يكون بعد تاريخ الذهاب"),
     pricePerPerson: Yup.number().min(1, "السعر يجب أن يكون أكبر من 0").required("المبلغ مطلوب"),
-    maxCapacity: Yup.number().min(0, "لا يمكن أن تكون السعة أقل من 0").max(15, "السعة القصوى هي 15 شخصاً فقط").required("السعة مطلوبة")
+    maxCapacity: Yup.number().min(1, "السعة يجب أن تكون على الأقل 1").max(TOTAL_BUS_CAPACITY, `السعة القصوى للباص هي ${TOTAL_BUS_CAPACITY} شخصاً`).required("السعة مطلوبة")
   });
 
-  // إعداد useFormik Hook (نفس كودك الأصلي تماماً)
   const formik = useFormik({
     initialValues: {
       title: "",
@@ -103,7 +113,9 @@ const Trips = () => {
         fetchData(); 
         handleCloseDialog();
       } catch (error) {
-        Swal.fire("خطأ", "فشل في حفظ البيانات", error);
+        console.error("Save Error:", error.response?.data);
+        const serverError = error.response?.data?.title || error.response?.data?.message || "فشل في حفظ البيانات";
+        Swal.fire("خطأ", serverError, "error");
       } finally {
         setSubmitting(false);
       }
@@ -157,7 +169,7 @@ const Trips = () => {
   };
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, backgroundColor: '#f0f2f5', minHeight: '100vh', direction: 'rtl' }}>
+   <Box sx={{ p: { xs: 2, md: 4 }, backgroundColor: '#f0f2f5', minHeight: '100vh', direction: 'rtl' }}>
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 4 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>

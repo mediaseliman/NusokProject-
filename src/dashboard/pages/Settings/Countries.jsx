@@ -25,15 +25,15 @@ const Countries = () => {
   const [editLoading, setEditLoading] = useState(false);
 
   // --- إعداد Yup للتحقق من المدخلات ---
- const validationSchema = Yup.object({
-     name: Yup.string()
-       .matches(/^[\u0600-\u06FF\s]+$/, "يجب إدخال اسم الدولة باللغة العربية فقط")
-       .required("اسم الدولة مطلوب"),
-     code: Yup.string()
-       .matches(/^[a-zA-Z\s]+$/, "يجب إدخال الكود باللغة الإنجليزية فقط")
-       .max(3, "الكود لا يجب أن يتجاوز 3 أحرف")
-       .required("كود الدولة مطلوب"),
-   });
+  const validationSchema = Yup.object({
+    name: Yup.string()
+      .matches(/^[\u0600-\u06FF\s]+$/, "يجب إدخال اسم الدولة باللغة العربية فقط")
+      .required("اسم الدولة مطلوب"),
+    code: Yup.string()
+      .matches(/^[a-zA-Z\s]+$/, "يجب إدخال الكود باللغة الإنجليزية فقط")
+      .max(3, "الكود لا يجب أن يتجاوز 3 أحرف")
+      .required("كود الدولة مطلوب"),
+  });
 
   // --- إعداد Formik ---
   const formik = useFormik({
@@ -70,7 +70,6 @@ const Countries = () => {
   }, []);
 
   const handleOpenEdit = (country) => {
-    // تعيين قيم الفورم عند فتح التعديل
     formik.setValues({
       id: country.id,
       name: country.name,
@@ -88,22 +87,44 @@ const Countries = () => {
         name: values.name,
         code: values.code
       };
+
       await axios.put(
         `http://umrahbooking.runasp.net/api/Dashboard/DashbordCountries/UpdateCounty/${values.id}`,
         updateData,
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      Swal.fire({
-        icon: "success",
-        title: "تم التحديث",
-        text: "تم تعديل بيانات الدولة بنجاح",
-        timer: 1500,
-        showConfirmButton: false
-      });
+
       setOpenEdit(false);
       fetchCountries();
+
+      setTimeout(() => {
+        Swal.fire({
+          icon: "success",
+          title: "تم التحديث",
+          text: "تم تعديل بيانات الدولة بنجاح",
+          timer: 1500,
+          showConfirmButton: false
+        });
+      }, 150);
     } catch (error) {
-      Swal.fire("خطأ", "فشل في تحديث البيانات", error);
+      setOpenEdit(false);
+
+      const status = error.response?.status;
+      const resData = error.response?.data;
+      const serverMessage = resData?.title || resData?.message || "فشل في تحديث البيانات";
+
+      setTimeout(() => {
+        if (status === 409) {
+          Swal.fire({
+            icon: "error",
+            title: "تنبيه تكرار البيانات",
+            text: serverMessage,
+            confirmButtonText: "حسناً"
+          });
+        } else {
+          Swal.fire("خطأ", serverMessage, "error");
+        }
+      }, 150);
     } finally {
       setEditLoading(false);
     }
@@ -136,15 +157,18 @@ const Countries = () => {
           });
           fetchCountries();
         } catch (error) {
+          const resData = error.response?.data;
+          const serverMessage = resData?.title || resData?.message || "لا يمكن حذف الدولة لأنها تحتوي على مدن مرتبطة بها. قم بحذف المدن أولاً.";
+          
           Swal.fire({
-            title: "خطأ!",
-            text: "لا يمكن حذف هذه الدولة لارتباطها ببيانات أخرى.",
-            icon: error
+            title: "فشل الحذف!",
+            text: serverMessage,
+            icon: "error"
           });
         }
       }
     });
-  }
+  };
 
   return (
     <Box sx={{ p: 3 }}>

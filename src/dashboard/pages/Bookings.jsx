@@ -26,7 +26,7 @@ const Bookings = () => {
   const [searchTerm, setSearchTerm] = useState("");
   // حالة برمجية لمتابعة التصفية السريعة النشطة حالياً (الافتراضي: الكل)
   const [activeFilter, setActiveFilter] = useState("All");
-
+  
   const fetchBookings = async () => {
     try {
       setLoading(true);
@@ -47,6 +47,7 @@ const Bookings = () => {
   useEffect(() => {
     fetchBookings();
   }, []);
+ 
 
   const handleAction = async (id, actionType) => {
     const token = localStorage.getItem("token");
@@ -113,7 +114,7 @@ const Bookings = () => {
         Swal.fire("تم بنجاح", `تمت عملية ${labels[actionType]} بنجاح`, "success");
         fetchBookings();
       } catch (error) {
-        const errorDetail = error.response?.data?.message || "فشلت العملية، تأكد من حالة الحجز أو الصلاحيات.";
+        const errorDetail = error.response?.data?.message ||"فشلت العملية، تأكد من حالة الدفع ";
         Swal.fire("فشل الإجراء", errorDetail, "error");
       }
     }
@@ -138,6 +139,7 @@ const Bookings = () => {
   // الفلترة الذكية المزدوجة (تجمع بين البحث المكتوب والكبسة السريعة المختارة)
   // تم توسيع البحث ليشمل رقم الهاتف، الجنسية، اسم الدولة، ورقم الجواز
   const filteredBookings = bookings.filter(b => {
+  
     const fullName = `${b.user?.firstName || ''} ${b.user?.lastName || ''}`.toLowerCase();
     const type = (b.bookingType || '').toLowerCase();
     const nationality = (b.user?.nationality || '').toLowerCase();
@@ -249,7 +251,7 @@ const Bookings = () => {
                 variant={activeFilter === "All" ? "filled" : "outlined"}
                 color="primary"
                 onClick={() => setActiveFilter("All")}
-                sx={{ fontWeight: 'bold', p: 0.5 }}
+                sx={{ fontWeight: 'bold', p: 0.5 ,  }}
               />
               <Chip
                 label={`قيد الانتظار (${getCountByStatus("Pending")})`}
@@ -332,8 +334,11 @@ const Bookings = () => {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {filteredBookings.map((booking) => (
-                    <TableRow key={booking.id} hover>
+                  {filteredBookings.map((booking) => (    
+                    
+                    <TableRow key={booking.id} hover id={`booking-row-${booking.id}`} // تمييز السطر بالـ id الخاص بالحجز
+         
+ >
                       
 
                       {/* العميل */}

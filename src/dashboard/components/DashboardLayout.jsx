@@ -97,7 +97,7 @@ const DashboardLayout = () => {
         <Box className='sidebar-logo-wrapper'>
           <Box className='sidebar-logo-icon'>🕋</Box>
           <Typography variant='h4' className='sidebar-logo-text'>
-            نُسُك
+            صَفَا
           </Typography>
         </Box>
         <IconButton onClick={handleDrawerToggle} className='sidebar-close-btn'>

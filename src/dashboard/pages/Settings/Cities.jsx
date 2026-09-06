@@ -54,16 +54,53 @@ const Cities = () => {
 
   // 1. إضافة مدينة
   const handleAddCity = async () => {
-    if (!newCity.name || !newCity.countryId) return Swal.fire("تنبيه", "أكمل البيانات", "warning");
+    if (!newCity.name || !newCity.countryId) {
+      return Swal.fire("تنبيه", "يرجى إكمال جميع البيانات المطلوبة", "warning");
+    }
+
     try {
       setAddLoading(true);
-      await axios.post("http://umrahbooking.runasp.net/api/Dashboard/DashbordCities/CreateCity", newCity, { headers });
+      await axios.post(
+        "http://umrahbooking.runasp.net/api/Dashboard/DashbordCities/CreateCity",
+        newCity,
+        { headers }
+      );
+
       setOpenAdd(false);
       setNewCity({ name: "", countryId: "" });
       fetchData();
       Swal.fire("تم", "أضيفت المدينة بنجاح", "success");
     } catch (error) {
-      Swal.fire("خطأ", "فشل إضافة المدينة", "error");
+      // إغلاق النافذة فوراً عند حدوث الخطأ
+      setOpenAdd(false);
+
+      const status = error.response?.status;
+      const resData = error.response?.data;
+
+      // استخراج الرسالة من رد الـ API
+      let serverMessage = "حدث خطأ أثناء إضافة المدينة";
+
+      if (typeof resData === "string") {
+        serverMessage = resData;
+      } else if (resData?.title) {
+        // يقرأ العنوان من الـ JSON (مثل: "البلد موجود بالفعل")
+        serverMessage = resData.title;
+      } else if (resData?.message) {
+        serverMessage = resData.message;
+      } else if (resData?.detail) {
+        serverMessage = resData.detail;
+      }
+
+      if (status === 409) {
+        Swal.fire({
+          icon: "error",
+          title: "تنبيه تكرار البيانات",
+          text: serverMessage,
+          confirmButtonText: "حسناً"
+        });
+      } else {
+        Swal.fire("خطأ", serverMessage, "error");
+      }
     } finally {
       setAddLoading(false);
     }
@@ -83,14 +120,13 @@ const Cities = () => {
     setOpenEdit(true);
   };
 
-  // 3. تنفيذ التعديل (Update) - متوافق مع الـ Schema الجديدة
+  // 3. تنفيذ التعديل (Update)
   const handleUpdateCity = async () => {
     if (!editCity.name) return Swal.fire("تنبيه", "اسم المدينة مطلوب", "warning");
-    
+
     try {
       setEditLoading(true);
-      
-      // الـ Body يحتوي فقط على الحقول الموجودة في الـ Schema الخاصة بالتعديل
+
       const body = {
         id: editCity.id,
         name: editCity.name
@@ -101,13 +137,15 @@ const Cities = () => {
         body, 
         { headers }
       );
-      
+
       Swal.fire({ icon: "success", title: "تم التعديل بنجاح", timer: 1500, showConfirmButton: false });
       setOpenEdit(false);
       fetchData();
     } catch (error) {
       console.error("Update Error:", error.response?.data);
-      Swal.fire("خطأ", "فشل في تعديل المدينة", "error");
+      const resData = error.response?.data;
+      const errorMsg = resData?.title || resData?.message || "فشل في تعديل المدينة";
+      Swal.fire("خطأ", errorMsg, "error");
     } finally {
       setEditLoading(false);
     }
@@ -123,7 +161,8 @@ const Cities = () => {
       confirmButtonColor: "#d33",
       cancelButtonColor: "#3085d6",
       confirmButtonText: "نعم، احذفها!",
-      cancelButtonText: "إلغاء"
+      cancelButtonText: "إلغاء",
+      reverseButtons: true
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
@@ -131,7 +170,9 @@ const Cities = () => {
           Swal.fire("تم الحذف!", "تم حذف المدينة بنجاح.", "success");
           fetchData();
         } catch (error) {
-          Swal.fire("خطأ!", "حدث خطأ أثناء الحذف.", "error");
+          const resData = error.response?.data;
+          const serverMessage = resData?.title || resData?.message || "لا يمكن حذف المدينة لارتباطها ببيانات أخرى (فنادق، حجوزات...)";
+          Swal.fire("خطأ في الحذف!", serverMessage, "error");
         }
       }
     });
@@ -201,10 +242,19 @@ const Cities = () => {
         <DialogTitle>إضافة مدينة جديدة</DialogTitle>
         <DialogContent dividers>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-            <TextField label="اسم المدينة" fullWidth onChange={(e) => setNewCity({ ...newCity, name: e.target.value })} />
+            <TextField 
+              label="اسم المدينة" 
+              fullWidth 
+              value={newCity.name}
+              onChange={(e) => setNewCity({ ...newCity, name: e.target.value })} 
+            />
             <FormControl fullWidth>
               <InputLabel>الدولة</InputLabel>
-              <Select label="الدولة" value={newCity.countryId} onChange={(e) => setNewCity({ ...newCity, countryId: e.target.value })}>
+              <Select 
+                label="الدولة" 
+                value={newCity.countryId} 
+                onChange={(e) => setNewCity({ ...newCity, countryId: e.target.value })}
+              >
                 {countries.map(c => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
               </Select>
             </FormControl>
@@ -227,7 +277,6 @@ const Cities = () => {
               value={editCity.name} 
               onChange={(e) => setEditCity({ ...editCity, name: e.target.value })} 
             />
-            {/* جعل حقل الدولة للقراءة فقط أو disabled لأن السيرفر لا يدعم تعديله هنا */}
             <FormControl fullWidth disabled>
               <InputLabel>الدولة (لا يمكن تعديلها)</InputLabel>
               <Select 
